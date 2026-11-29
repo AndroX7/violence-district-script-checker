@@ -1,0 +1,57 @@
+# Kemampuan deteksi ketika `indicators.json` kosong
+
+`indicators.json` bawaan **sengaja kosong**. Tidak ada hash atau nama executor yang dikarang. Dalam kondisi ini,
+semua deteksi berasal dari **aturan perilaku dan integritas**. Tabel di bawah menjelaskan aturan mana yang masih
+berfungsi, apa syaratnya, dan apa yang tidak bisa dideteksi.
+
+## Masih berfungsi tanpa indikator
+
+| Aturan | Severity | Syarat agar bisa terpicu | Catatan |
+|---|---|---|---|
+| `SUSPECTED_INJECTION` (remote thread + akses tulis dari proses yang sama ke Roblox) | HIGH | **Enhanced + Sysmon** dengan event 8 dan 10 aktif untuk target Roblox, plus hak baca log | Overlay (Discord, Steam, NVIDIA, RTSS, OBS) juga bisa memenuhi pola ini. Rasio false positive di PC nyata **belum diukur**. |
+| `REMOTE_THREAD_OBSERVED` | REVIEW | Enhanced + Sysmon event 8 | |
+| `PROCESS_ACCESS_OBSERVED` dengan hak tulis/operasi memori/buat thread | REVIEW | Enhanced + Sysmon event 10 untuk target Roblox | Task manager dan antivirus juga sering meminta hak ini. |
+| `PROCESS_TAMPERING_OBSERVED` | HIGH | Enhanced + Sysmon event 25 | |
+| Driver dengan status tanda tangan bukan `Valid` dimuat selama sesi | REVIEW | Enhanced + Sysmon event 6 | |
+| Exe/DLL di folder versi Roblox berubah/dibuat/dihapus/di-rename selama sesi tanpa update terdeteksi | REVIEW | Basic (FileSystemWatcher) | Hanya perubahan **selama sesi**. Modifikasi yang dilakukan sebelum checker berjalan tidak terlihat dari aturan ini. |
+| Isi file berbeda dari snapshot awal sesi | REVIEW | Basic | |
+| Perubahan `ClientSettings` (FFlag) | REVIEW | Basic | Bloxstrap/Fishstrap melakukannya secara sah. |
+| Tanda tangan Authenticode exe/DLL Roblox `BadDigest` | HIGH | Basic, jika `WinVerifyTrust` berfungsi | Ini satu-satunya pemeriksaan yang bisa melihat modifikasi **sebelum** sesi tanpa baseline. Belum diuji di Windows. |
+| `INTEGRITY_MISMATCH` | HIGH | Basic + file `--baseline` tepercaya untuk versi yang sama | Tanpa baseline, aturan ini tidak pernah terpicu. |
+| Proses anak dari Roblox | INFO (dicatat) | Enhanced + Sysmon event 1 | Tidak dijadikan indikasi. |
+| Modul non-sistem di proses Roblox (daftar + hash + tanda tangan) | INFO | Basic, **jika** enumerasi modul diizinkan Windows | Kemungkinan ditolak (CHECK_UNAVAILABLE). Status unsigned atau lokasi tidak pernah dijadikan indikasi. |
+| `EXECUTOR_BEHAVIOR_SUSPECTED` A+B (localhost ke Roblox + folder autoexec/workspace) | REVIEW | Basic, tanpa admin | Tanpa daftar nama. Executor yang memakai named pipe atau mengganti struktur folder bisa lolos. |
+| `PROCESS_HANDLE_TO_ROBLOX` (handle `VM_READ`/`VM_WRITE`/`VM_OPERATION`/`CREATE_THREAD` ke Roblox) | REVIEW / INFO | Basic, tanpa Sysmon. Windows 11 24H2+ tanpa admin memakai fallback `DuplicateHandle`, yang **tidak bisa** memeriksa proses elevated; jalankan checker sebagai Administrator kalau executor dijalankan "Run as administrator". | Menangkap executor external yang tidak inject dan tidak memakai localhost. Lolos kalau executor membaca memori lewat driver kernel (tanpa handle) atau menutup handle di antara scan (tiap 10 dtk). Antivirus dan overlay juga memegang handle seperti ini. Belum diuji di Windows. |
+| `EXECUTOR_BEHAVIOR_SUSPECTED` D/E + C | REVIEW | Basic | Proses tanpa tanda tangan valid yang memegang handle memori ke Roblox. |
+| `EXECUTOR_BEHAVIOR_SUSPECTED` D + A/B | HIGH | Basic (D dari tabel handle) atau Enhanced + Sysmon event 10/8 | |
+| Salinan isi script di folder executor (autoexec, scripts, workspace, tab tersimpan, file sementara) | REVIEW / INFO | Basic, setelah pola folder B cocok | Script yang dikirim langsung ke memori Roblox tanpa file tidak terlihat. |
+| Peta memori (region exec privat / RWX) | INFO | Advanced, jika `VirtualQueryEx` diizinkan | Selalu INFO karena penjelasan sahnya banyak. |
+
+## Tidak berfungsi tanpa indikator
+
+| Kemampuan | Kenapa |
+|---|---|
+| Mengenali file atau proses executor tertentu (Delta, dll.) berdasarkan hash, nama, nama pipe, atau penanda tangan | Butuh entri indikator yang punya sumber, tanggal, dan alasan. File kosong berarti tidak ada kecocokan sama sekali. |
+| Menyimpulkan bahwa program yang pernah berjalan adalah executor (log historis) | Tanpa indikator, event historis hanya dicatat sebagai INFO, kecuali polanya memenuhi aturan perilaku di atas (dibatasi maksimal REVIEW). |
+| Menelusuri startup/service/task untuk executor | Penelusuran hanya dipicu oleh temuan REVIEW/HIGH, jadi tanpa temuan perilaku tidak ada penelusuran. |
+
+## Tidak berfungsi dengan atau tanpa indikator
+
+- Executor yang **tidak** memakai thread jarak jauh dan tidak memegang handle proses ke Roblox (misalnya baca/tulis
+  memori lewat driver kernel, atau komponen yang sudah berada di dalam proses).
+- Executor mobile atau emulator, seperti Delta di Android. Checker ini hanya memeriksa PC Windows tempat ia dijalankan.
+- Aktivitas di mesin lain, VM lain, atau sebelum rentang log historis.
+- Apa pun yang ditolak Windows. Penolakan dicatat sebagai `CHECK_UNAVAILABLE` beserta nama API dan kode error,
+  dan checker tidak mencoba melewatinya.
+
+## Implikasi praktis
+
+- **Mode Basic tanpa Sysmon dan tanpa indikator** praktis hanya bisa melihat:
+  - perubahan file di folder Roblox selama sesi,
+  - tanda tangan exe Roblox,
+  - daftar modul, itu pun hanya jika tidak ditolak.
+
+  Pada PC pemain biasa, hasil yang paling mungkin adalah **"Pemeriksaan tidak lengkap"**.
+- Untuk kemampuan deteksi injection, butuh **Enhanced + Sysmon** yang dipasang dan dikonfigurasi oleh pemilik PC.
+- Hasil "Tidak ditemukan indikator pada cakupan pemeriksaan" dengan indikator kosong punya cakupan yang **sempit**.
+  Laporan menyebutkan fitur mana yang aktif.

@@ -1,0 +1,141 @@
+using RobloxChecker.Core.Config;
+using RobloxChecker.Core.Mapping;
+using RobloxChecker.Core.Model;
+using RobloxChecker.Core.Pipeline;
+
+namespace RobloxChecker.Core.Session;
+
+public sealed record RawProcess(int Pid, int ParentPid, string ExeName);
+
+/// <summary>Problems: API yang gagal sebagian (mis. path terbaca tapi waktu mulai tidak), dengan kode error.</summary>
+public sealed record ProcessDetails(string? ImagePath, DateTimeOffset? StartTime, string? Problems = null);
+
+public sealed record ModuleInfo(string Path, ulong BaseAddress, uint Size);
+
+public sealed record MemoryMapSummary(
+    int Regions, int CommittedRegions, int ImageExecRegions, int MappedExecRegions, int PrivateExecRegions,
+    int RwxRegions, int PrivateRwxRegions, long PrivateExecBytes, bool Truncated, TimeSpan Duration, string? StopReason = null);
+
+public sealed record SignatureInfo(string Status, string? Signer);
+
+/// <summary>Satu baris tabel TCP beserta PID pemiliknya. Alamat dalam bentuk teks (IPv4/IPv6).</summary>
+public sealed record TcpConnection(int OwnerPid, string LocalAddress, int LocalPort, string RemoteAddress, int RemotePort, string State)
+{
+    public bool IsLoopback => IsLoopbackAddress(LocalAddress) && (State == "LISTEN" || IsLoopbackAddress(RemoteAddress));
+
+    public static bool IsLoopbackAddress(string a) => a.StartsWith("127.", StringComparison.Ordinal) || a == "::1";
+}
+
+/// <summary>Enumerasi proses ringan (mis. Toolhelp32 snapshot). Tidak membuka handle ke proses.</summary>
+public interface IProcessSource
+{
+    IReadOnlyList<RawProcess> Snapshot();
+}
+
+/// <summary>Pemeriksaan per proses dengan hak akses minimum. Penolakan Windows dikembalikan sebagai status, bukan dilewati.</summary>
+public interface IProcessInspector
+{
+    ProbeResult<ProcessDetails> GetDetails(int pid);
+    ProbeResult<IReadOnlyList<ModuleInfo>> GetModules(int pid, int maxModules);
+    ProbeResult<MemoryMapSummary> GetMemoryMap(int pid, int maxRegions, TimeSpan budget, CancellationToken ct);
+}
+
+/// <summary>Tabel koneksi TCP sistem (GetExtendedTcpTable). Tidak butuh admin, tidak membuka handle ke proses.</summary>
+public interface IConnectionSource
+{
+    ProbeResult<IReadOnlyList<TcpConnection>> SnapshotTcp();
+}
+
+/// <summary>Satu handle proses milik proses lain yang menunjuk ke proses target (mis. Roblox).</summary>
+public sealed record ProcessHandleInfo(int OwnerPid, int TargetPid, uint GrantedAccess);
+
+/// <summary>
+/// Method: cara target handle dicocokkan ("object_address" atau "duplicate_handle").
+/// UnresolvedOwners: proses pemilik handle proses berhak memori yang tidak bisa diperiksa (mis. proses elevated saat checker bukan admin).
+/// </summary>
+public sealed record HandleScanResult(IReadOnlyList<ProcessHandleInfo> Handles, string Method, IReadOnlyList<int> UnresolvedOwners);
+
+/// <summary>
+/// Tabel handle sistem (NtQuerySystemInformation). Menemukan proses lain yang memegang handle ke proses target dengan
+/// hak tertentu, tanpa Sysmon. Tidak membaca memori siapa pun.
+/// </summary>
+public interface IHandleSource
+{
+    ProbeResult<HandleScanResult> FindProcessHandles(IReadOnlyCollection<int> targetPids, uint accessMask);
+}
+
+public interface ISignatureVerifier
+{
+    bool IsAvailable { get; }
+    SignatureInfo Verify(string path);
+}
+
+/// <summary>Yang dibutuhkan sumber event dari sesi.</summary>
+public sealed class SourceContext
+{
+    public required EventBus Bus { get; init; }
+    public required SysmonMapper Mapper { get; init; }
+    public required CheckerConfig Config { get; init; }
+    public required DateTimeOffset SessionStart { get; init; }
+}
+
+/// <summary>Sumber event opsional (Sysmon live, log historis, simulasi).</summary>
+public interface IEventSource : IDisposable
+{
+    string Name { get; }
+    /// <summary>Return status fitur; jangan melempar kalau dependency tidak ada.</summary>
+    FeatureState Start(SourceContext context, CancellationToken ct);
+}
+
+/// <summary>Penelusuran startup/service/task/driver yang terkait image dari temuan. Read-only.</summary>
+public interface IPersistenceInspector : IDisposable
+{
+    FeatureState Start(SourceContext context, CancellationToken ct);
+    void RequestLookup(string imagePath, string relatedEventId);
+}
+
+public sealed class NullSignatureVerifier : ISignatureVerifier
+{
+    public bool IsAvailable => false;
+    public SignatureInfo Verify(string path) => new("Unavailable", null);
+}
+
+public enum FeatureStatusKind { Active, Off, Unavailable, Disabled, NotImplemented }
+
+public sealed record FeatureState(FeatureStatusKind Kind, string Detail)
+{
+    public static FeatureState Active(string detail = "") => new(FeatureStatusKind.Active, detail);
+    public static FeatureState Unavailable(string detail) => new(FeatureStatusKind.Unavailable, detail);
+    public static FeatureState Off(string detail = "nonaktif pada mode ini") => new(FeatureStatusKind.Off, detail);
+    public static FeatureState NotImplemented(string detail) => new(FeatureStatusKind.NotImplemented, detail);
+
+    public string Text => Kind switch
+    {
+        FeatureStatusKind.Active => "active",
+        FeatureStatusKind.Off => "off",
+        FeatureStatusKind.Unavailable => "unavailable",
+        FeatureStatusKind.Disabled => "disabled",
+        _ => "belum tersedia",
+    } + (string.IsNullOrEmpty(Detail) ? "" : " (" + Detail + ")");
+}
+
+/// <summary>Semua dependency platform; diisi oleh aplikasi Windows atau oleh mode simulasi.</summary>
+public sealed class PlatformServices
+{
+    public required IProcessSource ProcessSource { get; init; }
+    public required IProcessInspector ProcessInspector { get; init; }
+    public ISignatureVerifier SignatureVerifier { get; init; } = new NullSignatureVerifier();
+    public IConnectionSource? ConnectionSource { get; init; }
+    public IHandleSource? HandleSource { get; init; }
+    public List<string> InstallDirectories { get; init; } = [];
+    public List<string> VersionRoots { get; init; } = [];
+    /// <summary>Folder uji tester (opsi --validation-watch-dir). Bukan instalasi Roblox.</summary>
+    public List<string> ValidationWatchDirs { get; init; } = [];
+    public string InstallDiscoveryNote { get; init; } = "";
+    public List<IEventSource> HistoricalSources { get; init; } = [];
+    public List<IEventSource> LiveSources { get; init; } = [];
+    public IPersistenceInspector? PersistenceInspector { get; init; }
+    public Dictionary<string, FeatureState> ExtraFeatures { get; init; } = new();
+    public bool IsElevated { get; init; }
+    public int SelfPid { get; init; } = Environment.ProcessId;
+}

@@ -1,0 +1,50 @@
+<!--
+  Konfigurasi Sysmon MINIMAL untuk PC UJI validasi RobloxChecker.
+  Dipasang MANUAL oleh tester (checker tidak pernah memasang Sysmon):
+      Sysmon64.exe -accepteula -i sysmon-validation.xml
+  Melepas setelah uji:
+      Sysmon64.exe -u
+  Catatan privasi: Sysmon sendiri mencatat command line proses di log Windows-nya. RobloxChecker tidak membaca
+  field CommandLine, tetapi log Sysmon tetap ada di PC uji sampai dihapus/berputar.
+  Jika Sysmon versi Anda menolak schemaversion ini, ganti dengan versi skema yang ditampilkan "Sysmon64.exe -s".
+-->
+<Sysmon schemaversion="4.50">
+  <HashAlgorithms>sha256</HashAlgorithms>
+  <EventFiltering>
+    <RuleGroup name="" groupRelation="or">
+      <ProcessCreate onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup name="" groupRelation="or">
+      <ProcessTerminate onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup name="" groupRelation="or">
+      <NetworkConnect onmatch="include">
+        <Image condition="end with">RobloxPlayerBeta.exe</Image>
+      </NetworkConnect>
+    </RuleGroup>
+    <RuleGroup name="" groupRelation="or">
+      <ImageLoad onmatch="include">
+        <Image condition="end with">RobloxPlayerBeta.exe</Image>
+      </ImageLoad>
+    </RuleGroup>
+    <RuleGroup name="" groupRelation="or">
+      <CreateRemoteThread onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup name="" groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="end with">RobloxPlayerBeta.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+    <RuleGroup name="" groupRelation="or">
+      <DriverLoad onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup name="" groupRelation="or">
+      <PipeEvent onmatch="include">
+        <Image condition="end with">RobloxPlayerBeta.exe</Image>
+      </PipeEvent>
+    </RuleGroup>
+    <RuleGroup name="" groupRelation="or">
+      <ProcessTampering onmatch="exclude" />
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

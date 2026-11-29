@@ -1,0 +1,146 @@
+# Aturan deteksi, keterbatasan, dan parameter resource
+
+Dokumen ini menjelaskan cara checker menilai setiap event. Prinsip dasarnya: **observasi**, **interpretasi**, dan
+**keterbatasan** selalu dipisahkan.
+
+- Observasi adalah sesuatu yang tercatat, misalnya `REMOTE_THREAD_OBSERVED`.
+- Interpretasi adalah kesimpulan yang diturunkan dari observasi berdasarkan aturan di bawah, misalnya `SUSPECTED_INJECTION`.
+- Keterbatasan dicatat sebagai `CHECK_UNAVAILABLE` atau `MONITORING_GAP`, dan juga muncul di ringkasan.
+
+## Level severity
+
+| Level | Arti |
+|---|---|
+| INFO | Konteks atau observasi netral. |
+| REVIEW | Perlu ditinjau manusia. Ada penjelasan sah yang umum. |
+| HIGH | Memenuhi aturan bukti kuat di bawah. **Bukan** berarti "cheater confirmed". |
+
+Temuan yang berasal dari log historis (`HISTORICAL`) **maksimal REVIEW**. Aktivitas checker sendiri diberi label
+`CHECKER_SELF`, selalu INFO, dan tidak ikut dikorelasikan.
+
+Checker tidak memberi persentase keyakinan, karena belum ada dasar pengukuran untuk angka seperti itu.
+
+## Hal yang tidak pernah menjadi bukti kalau berdiri sendiri
+
+- Nama proses atau nama file. Kecocokan nama dengan indikator paling tinggi hanya REVIEW.
+- File unsigned. Banyak DLL Windows ditandatangani lewat katalog, sehingga cek embedded akan menampilkan `NotSigned(embedded)`.
+- Lokasi file yang terlihat asing.
+- Keberadaan overlay atau alat diagnostik.
+- Nama pipe, alamat IP, atau domain yang asing.
+- Program yang pernah berjalan menurut log historis.
+
+## Tabel aturan
+
+| EventType | Severity | Syarat |
+|---|---|---|
+| `SUSPECTED_INJECTION` | HIGH | Dalam jendela korelasi W (default 120 dtk, dihitung dari **waktu kejadian**), pelaku A dan target Roblox T yang sama punya `REMOTE_THREAD_OBSERVED` A→T **dan** `PROCESS_ACCESS_OBSERVED` A→T dengan hak `PROCESS_CREATE_THREAD (0x2)`, `PROCESS_VM_OPERATION (0x8)`, atau `PROCESS_VM_WRITE (0x20)`. Image load ke T dari folder yang sama dengan A dicantumkan sebagai bukti pendukung. Hanya satu temuan per pasangan per jendela. |
+| `EXECUTOR_BEHAVIOR_SUSPECTED` | HIGH / REVIEW | Korelasi per proses pelaku selama sesi (kunci PID + nama image). **HIGH**: sinyal D (akses tulis/buat thread ke Roblox: `PROCESS_ACCESS_OBSERVED` atau `PROCESS_HANDLE_TO_ROBLOX` hak tulis, `REMOTE_THREAD_OBSERVED`, atau `SUSPECTED_INJECTION`) **plus** A atau B. **REVIEW (keyakinan tinggi)**: A + B; E + A/B; D + C atau E + C (pola executor external: proses tanpa tanda tangan valid membaca/menulis memori Roblox). Satu sinyal saja tidak menghasilkan temuan ini, dan C sendirian tidak pernah dihitung. Ditulis ulang hanya kalau tingkatnya naik. |
+| `LOCAL_IPC_TO_ROBLOX` (A) | REVIEW | Roblox punya koneksi TCP loopback (127.0.0.0/8, ::1) yang ujung lainnya dimiliki proses lain (bukan Roblox, PID 0/4, atau checker). Dari `GetExtendedTcpTable`, tanpa admin. Satu baris per (pelaku, Roblox, port). Isi lalu lintas tidak dibaca. |
+| `EXECUTOR_FOLDER_PATTERN` (B) | REVIEW | Proses berjalan dari folder (atau induknya) yang berisi subfolder `autoexec` + `workspace`, atau salah satunya + folder editor `monaco*`. Yang dicek hanya nama subfolder. Proses di `%WINDIR%` dilewati. |
+| `PROCESS_HANDLE_TO_ROBLOX` (D/E) | REVIEW / INFO | Proses lain memegang handle ke Roblox dengan `VM_READ`, `VM_WRITE`, `VM_OPERATION`, atau `CREATE_THREAD`. Dari tabel handle Windows (`NtQuerySystemInformation`), tanpa Sysmon dan tanpa admin. Proses Roblox, checker, PID 0/4, dan image di `%WINDIR%` (kecuali `Temp`) dilewati. **REVIEW** kalau ada hak tulis (dihitung sebagai D), atau hanya `VM_READ` dari proses yang tanda tangannya tidak `Valid` (E). **INFO** kalau hanya `VM_READ` dari proses bertanda tangan valid (antivirus, overlay, perekam). Satu baris per (pelaku, Roblox, hak akses). Memori tidak dibaca. Pemilik yang tidak bisa diperiksa dicatat `CHECK_UNAVAILABLE process_handles_owner`. |
+| `UNSIGNED_USER_PROCESS` (C) | INFO | Tanda tangan tidak `Valid`, dan salah satu dari: (1) proses muncul setelah checker mulai, saat Roblox berjalan, dengan path di Downloads/AppData/Temp/Desktop; atau (2) proses memegang handle memori ke Roblox (`PROCESS_HANDLE_TO_ROBLOX`), kapan pun mulainya dan di mana pun lokasinya. |
+| `EXECUTOR_SCRIPT_CAPTURED` | REVIEW / INFO | File `.lua`/`.luau`/`.txt` di folder yang cocok pola B. Isinya disalin ke `<laporan>_scripts\<sha256-16>_<nama>.txt`. REVIEW kalau file ada di `autoexec`, atau dibuat/diubah selama sesi saat Roblox berjalan. INFO untuk inventaris awal lainnya. Hash yang cocok indikator `sha256` menjadi HIGH. |
+| `EXECUTOR_SCRIPT_DELETED` | REVIEW / INFO | Script di folder executor dihapus. REVIEW kalau Roblox sedang berjalan (pola tulis, jalankan, lalu hapus). |
+| `REMOTE_THREAD_OBSERVED` | REVIEW | Sysmon 8 dengan target proses Roblox. |
+| `PROCESS_ACCESS_OBSERVED` | REVIEW / INFO | Sysmon 10 dengan target Roblox. REVIEW jika hak aksesnya termasuk tulis/operasi memori/pembuatan thread; INFO jika hanya query/baca. Akses ke diri sendiri dibuang. |
+| `PROCESS_TAMPERING_OBSERVED` | HIGH | Sysmon 25 pada proses Roblox. Penjelasan lain: false positive Sysmon, atau update di tengah jalan. |
+| Hash cocok dengan indikator `sha256` | HIGH (historis: REVIEW) | SHA-256 sama persis. Ini membuktikan **file yang sama**, bukan membuktikan cheating pada sesi ini. |
+| Nama/pipe/signer cocok dengan indikator | REVIEW | Kecocokan nama saja. |
+| `INTEGRITY_MISMATCH` (enrichment `baseline_result=mismatch`) | HIGH | Hanya jika ada **baseline tepercaya** dengan versi Roblox yang sama. Tanpa baseline, status ini tidak pernah ditetapkan. |
+| Tanda tangan `BadDigest` pada file di folder Roblox | HIGH | Isi file tidak cocok dengan tanda tangannya. Penjelasan lain: unduhan/update rusak, atau kerusakan disk. |
+| Enrichment `changed_vs_snapshot=yes` | REVIEW | Isi file berbeda dari **snapshot awal sesi**. Snapshot bukan bukti bahwa file itu asli. |
+| `FILE_CHANGED/CREATED/DELETED/RENAMED` pada `.exe`/`.dll` | REVIEW | Turun jadi INFO jika folder versi Roblox baru terdeteksi dalam ±10 menit (kemungkinan update resmi). |
+| Perubahan di `ClientSettings` | REVIEW | Sering dilakukan Bloxstrap/Fishstrap (FFlag). |
+| `DRIVER_LOAD_OBSERVED` | REVIEW / INFO | REVIEW jika status tanda tangannya bukan `Valid`. |
+| `MEMORY_MAP_SUMMARY` | INFO | Hanya metadata. Region RWX atau eksekusi privat **tidak** otomatis berarti cheat, karena anti-cheat Roblox, JIT, dan overlay juga membuatnya. |
+| `AUTORUN_RELATED` | INFO | Referensi Run/RunOnce/service/driver/task ke file dari temuan REVIEW/HIGH. |
+| `MONITORING_GAP`, `CHECK_UNAVAILABLE` | INFO (kategori cakupan) | Membuat kesimpulan menjadi "Pemeriksaan tidak lengkap" jika tidak ada indikasi lain. |
+
+## Kesimpulan akhir
+
+1. Jika ada temuan REVIEW/HIGH (termasuk yang historis): **"Indikasi perlu ditinjau"**.
+2. Jika tidak ada temuan, tetapi ada gap, pemeriksaan unavailable, tidak ada proses Roblox yang terlihat, batas laporan tercapai, atau writer gagal: **"Pemeriksaan tidak lengkap"**.
+3. Selain itu: **"Tidak ditemukan indikator pada cakupan pemeriksaan"**. Ini bukan berarti PC pasti bersih.
+
+## Indikator executor (`indicators.json`)
+
+File bawaannya **kosong**. Checker tidak menyertakan hash atau nama executor karangan. Setiap entri wajib punya
+`id`, `type` (`sha256` | `file_name` | `pipe_name` | `signer`), `value`, `source`, `date` (format `yyyy-MM-dd`), dan
+`reason`. Entri yang tidak lengkap ditolak dan dicatat di header laporan.
+
+```json
+{
+  "version": "2026-11-01",
+  "indicators": [
+    { "id": "contoh-1", "type": "sha256", "value": "<64 hex>", "source": "<URL/laporan yang dapat diverifikasi>",
+      "date": "2026-11-01", "reason": "<kenapa file ini relevan>" }
+  ]
+}
+```
+
+## Baseline tepercaya (`--baseline`)
+
+Baseline adalah daftar SHA-256 per file untuk **satu versi** Roblox (nama folder `version-…`). Baseline harus berasal
+dari sumber yang bisa diverifikasi, misalnya instalasi bersih di mesin lain yang Anda percaya. Checker tidak
+mengunduh baseline secara otomatis. Contohnya ada di `docs/baseline.example.json`. Jika versinya berbeda, hasilnya
+`baseline_result=not_applicable`, bukan mismatch.
+
+## Keterbatasan yang diketahui
+
+- **Script yang tidak pernah ditulis ke disk tidak bisa dicatat.** Executor biasanya mengirim teks script dari UI ke
+  bagian yang sudah masuk ke Roblox lewat pipe atau localhost, lalu menjalankannya di VM Luau di dalam memori Roblox.
+  Contohnya `loadstring(game:HttpGet(url))` yang diunduh lewat HTTPS milik Roblox sendiri. Teks seperti itu hanya bisa
+  dilihat dengan membaca atau meng-hook memori Roblox, atau dengan menyadap IPC executor. Keduanya melawan Hyperion
+  dan berada di luar prinsip read-only checker ini. Yang tetap terlihat: autoexec, script tersimpan, tab editor yang
+  disimpan ke disk, file sementara, dan output `writefile` di `workspace`.
+- Sinyal B bisa diakali dengan mengganti nama folder. Sinyal A tidak berlaku untuk executor yang memakai named pipe
+  (pipe hanya terlihat lewat Sysmon 17/18 di mode Enhanced). Injector yang hidup kurang dari satu interval rekonsiliasi
+  (10 dtk) bisa lolos dari A/B/C.
+
+- **Enumerasi modul dan query memori bisa ditolak Windows.** Penolakan dicatat sebagai `CHECK_UNAVAILABLE`
+  dengan `api` dan `win32_error` apa adanya. Penyebabnya bisa hak akses, proteksi proses (misalnya anti-cheat
+  atau PPL), proses yang sudah berhenti, atau hal lain. Checker tidak menebak dan tidak mencoba melewatinya. Jika
+  ditolak, mode Basic berakhir dengan "Pemeriksaan tidak lengkap".
+- **Tanpa Sysmon**, checker tidak bisa melihat remote thread, process access, image load, pipe, atau jaringan.
+  Event yang tidak diaktifkan di konfigurasi Sysmon juga tidak terlihat.
+- **Proses baru** di mode Basic terdeteksi lewat rekonsiliasi (≤ 10 dtk). Proses yang hidup kurang dari satu interval
+  bisa terlewat. Waktu berhenti proses juga hanya akurat sampai satu interval.
+- **ETW belum diimplementasikan**. Statusnya ditulis "belum tersedia" di laporan.
+- **Tanda tangan katalog** (banyak DLL Windows) tidak diverifikasi. Hanya tanda tangan embedded yang dicek, tanpa
+  cek revocation online.
+- **Startup folder `.lnk`** tidak di-resolve. Hanya Run/RunOnce, service/driver, dan scheduled task.
+- **FileSystemWatcher** bisa overflow. Jika terjadi, checker mencatat `MONITORING_GAP` lalu menjalankan rescan
+  pembanding, tetapi perubahan yang terjadi lalu dikembalikan di antara keduanya tetap tidak terlihat. Pemindahan
+  keluar atau masuk cakupan tercatat sebagai Deleted atau Created.
+- Executor yang tidak memakai thread jarak jauh, misalnya teknik manual mapping atau eksploitasi lain, bisa saja
+  tidak meninggalkan pola yang dikenali aturan di atas.
+- Laporan `.txt` dapat diedit pemilik PC. Laporan ini tidak tahan manipulasi.
+
+## Parameter resource (`checker.config.json`)
+
+| Parameter | Default | Batas | Fungsi |
+|---|---|---|---|
+| `ProcessReconcileSeconds` | 10 | 5–300 | Interval snapshot proses (Toolhelp32). |
+| `ModuleRecheckSeconds` | 30 | 15–600 | Cek ulang modul, hanya untuk proses Roblox. |
+| `MemoryScanIntervalSeconds` | 300 | 60–3600 | Advanced: interval peta memori. |
+| `MemoryScanMaxDurationMs` / `MemoryScanMaxRegions` | 2000 / 200000 | | Batas waktu dan jumlah region per proses per scan. |
+| `CorrelationWindowSeconds` | 120 | 10–600 | Jendela korelasi. |
+| `LateEventToleranceSeconds` | 30 | 1–300 | Event yang terlambat lebih dari nilai ini diberi `late_by`. |
+| `DedupWindowSeconds` / `DedupMaxEntries` | 60 / 2048 | | Penggabungan event identik. |
+| `EventQueueCapacity` | 4096 | 256–65536 | Antrean event. Jika penuh, event dibuang dan dicatat sebagai `MONITORING_GAP`. Enrichment ditolak di atas 75%. |
+| `HashQueueCapacity` / `HashDebounceMs` | 256 / 2000 | | Antrean worker hash tunggal dan debounce perubahan berulang. |
+| `HashCacheMaxEntries` / `HashCacheTtlMinutes` | 1024 / 60 | | Cache LRU; divalidasi ulang dengan ukuran dan waktu tulis file. |
+| `MaxFieldLength` | 512 | 64–8192 | Panjang maksimum tiap field evidence. |
+| `ReportMaxMiB` | 50 | 1–1024 | Batas ukuran laporan (64 KiB dicadangkan untuk ringkasan). |
+| `FlushIntervalMs` | 1000 | 100–5000 | Flush batch. HIGH di-flush ke disk langsung. |
+| `ResourceSampleSeconds` / `ResourceLogSeconds` | 5 / 60 | | Pengukuran resource dan penulisan `RESOURCE_STATS`. |
+| `ExecutorSignals` | true | | Sinyal A/B/C, handle memori ke Roblox, dan korelasi `EXECUTOR_BEHAVIOR_SUSPECTED`. Berlaku di semua mode. |
+| `CaptureExecutorScripts` | true | | Salin isi file script dari folder executor yang terdeteksi. `false` berarti tidak ada isi file yang dibaca. |
+| `ExecutorScriptExtensions` | `.lua .luau .txt` | | Ekstensi yang dianggap script. |
+| `ExecutorScriptMaxKiB` / `ExecutorScriptMaxFiles` | 512 / 1000 | 4–16384 / 10–20000 | Batas salinan per file (hash tetap dihitung dari file utuh) dan jumlah file inventaris per folder. |
+| `ExecutorScriptVaultMaxMiB` | 64 | 1–1024 | Total ukuran folder bukti. Setelah batas tercapai, script hanya dicatat hash-nya. |
+| `ExecutorScriptScanDepth` / `ExecutorMaxRoots` | 5 / 8 | 1–10 / 1–64 | Kedalaman inventaris dan jumlah folder executor yang dipantau. Folder `monaco*` dan `node_modules` dilewati. |
+| `CpuSoftLimitPercent` | 3.0 | 0.5–50 | Rata-rata 60 dtk di atas nilai ini: hashing dan Advanced ditunda. |
+| `MemorySoftLimitMiB` / `MemoryHardLimitMiB` | 150 / 250 | | Soft: cache dikosongkan. Hard 3× berturut-turut: fitur opsional dimatikan. Hard 9×: sesi dihentikan dengan tertib. |
+| `HistoricalLookbackHours` / `HistoricalMaxScanned` / `HistoricalMaxKept` | 24 / 20000 / 500 | | Batas pembacaan log historis. |
+| `SysmonMaxEventsPerSecond` | 500 | 10–10000 | Batas laju Sysmon live; kelebihannya dicatat sebagai `MONITORING_GAP`. |

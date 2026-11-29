@@ -1,0 +1,31 @@
+{
+  // Semua nilai opsional; nilai di luar batas dijepit ke batas wajar dan dicatat di laporan.
+  "ProcessReconcileSeconds": 10,
+  "ModuleRecheckSeconds": 30,
+  "MemoryScanIntervalSeconds": 300,
+  "MemoryScanMaxDurationMs": 2000,
+  "CorrelationWindowSeconds": 120,
+  "LateEventToleranceSeconds": 30,
+  "DedupWindowSeconds": 60,
+  "EventQueueCapacity": 4096,
+  "HashQueueCapacity": 256,
+  "HashCacheMaxEntries": 1024,
+  "MaxFieldLength": 512,
+  "ReportMaxMiB": 50,
+  "FlushIntervalMs": 1000,
+  "ResourceSampleSeconds": 5,
+  "ResourceLogSeconds": 60,
+  "CpuSoftLimitPercent": 3.0,
+  "MemorySoftLimitMiB": 150,
+  "MemoryHardLimitMiB": 250,
+  "HistoricalLookbackHours": 24,
+  "HistoricalMaxScanned": 20000,
+  "HistoricalMaxKept": 500,
+  "SysmonMaxEventsPerSecond": 500,
+  "RedactUserProfile": true,
+  // Sinyal executor tanpa nama program + salinan script dari folder executor (lihat docs/RULES.md).
+  "ExecutorSignals": true,
+  "CaptureExecutorScripts": true,
+  "ExecutorScriptMaxKiB": 512,
+  "ExecutorScriptVaultMaxMiB": 64
+}
