@@ -16,6 +16,10 @@ namespace RobloxChecker.Core.Session;
 ///                              Juga untuk pemilik handle memori ke Roblox (sinyal H), kapan pun proses itu mulai.
 ///   H  PROCESS_HANDLE_TO_ROBLOX proses lain memegang handle ke Roblox dengan VM_READ/VM_WRITE/VM_OPERATION/CREATE_THREAD
 ///                              (tabel handle Windows). Menangkap executor external yang tidak inject dan tidak memakai localhost.
+///                              Dipindai rapat (FastScan) selama HandleBurstDuration setelah Roblox mulai atau proses baru muncul,
+///                              supaya injector yang membuka handle sebentar tetap terlihat.
+///   U  OVERLAY_OVER_ROBLOX     jendela topmost + layered/transparan milik proses lain menutupi ≥ 50% jendela Roblox (ESP/menu).
+/// Setiap pelaku yang kena sinyal mendapat satu baris EXECUTABLE_PROVENANCE (tanda tangan, packer, Mark-of-the-Web, waktu file).
 /// Proses yang tidak kena sinyal apa pun tidak dicatat.
 /// </summary>
 public sealed class ExecutorSignalScanner
@@ -26,6 +30,8 @@ public sealed class ExecutorSignalScanner
     private readonly IProcessInspector _inspector;
     private readonly IConnectionSource? _connections;
     private readonly IHandleSource? _handles;
+    private readonly IWindowSource? _windows;
+    private readonly ProvenanceInspector _provenance;
     private readonly ISignatureVerifier _signatures;
     private readonly RobloxMatcher _matcher;
     private readonly EventBus _bus;
@@ -38,17 +44,26 @@ public sealed class ExecutorSignalScanner
     private readonly HashSet<string> _unsignedChecked = new(StringComparer.Ordinal);
     private readonly HashSet<string> _handleReported = new(StringComparer.Ordinal);
     private readonly HashSet<int> _unresolvedReported = [];
+    private readonly HashSet<string> _overlayReported = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _provenanceReported = new(StringComparer.Ordinal);
+    private readonly HashSet<int> _knownRoblox = [];
+    private readonly HashSet<int> _fastPids = [];
+    private DateTimeOffset _burstUntil = DateTimeOffset.MinValue;
+    private bool _windowsUnavailableReported;
     private bool _initialized;
     private bool _tcpUnavailableReported;
     private bool _handlesUnavailableReported;
     private bool _signatureUnavailableReported;
 
     public ExecutorSignalScanner(IProcessInspector inspector, IConnectionSource? connections, ISignatureVerifier signatures,
-        RobloxMatcher matcher, EventBus bus, ExecutorScriptCollector? scripts, int selfPid, IHandleSource? handles = null)
+        RobloxMatcher matcher, EventBus bus, ExecutorScriptCollector? scripts, int selfPid, IHandleSource? handles = null,
+        IWindowSource? windows = null)
     {
         _inspector = inspector;
         _connections = connections;
         _handles = handles;
+        _windows = windows;
+        _provenance = new ProvenanceInspector(signatures);
         _signatures = signatures;
         _matcher = matcher;
         _bus = bus;
@@ -66,6 +81,13 @@ public sealed class ExecutorSignalScanner
     public int HandleScansOk { get; private set; }
     public int HandleScansFailed { get; private set; }
     public string? HandleMethod { get; private set; }
+    public int OverlayMatches { get; private set; }
+    public int FastHandleScans { get; private set; }
+    /// <summary>Lama scan handle rapat setelah proses Roblox baru terlihat.</summary>
+    public TimeSpan HandleBurstDuration { get; init; } = TimeSpan.FromSeconds(120);
+    /// <summary>Lama scan handle rapat setelah proses non-Roblox baru muncul saat Roblox berjalan.</summary>
+    public TimeSpan NewProcessBurstDuration { get; init; } = TimeSpan.FromSeconds(60);
+    public bool BurstActive(DateTimeOffset now) => now < _burstUntil;
 
     public void Scan(DateTimeOffset now, IReadOnlyList<RawProcess> snapshot, IReadOnlyDictionary<int, (ProcessIdentity Identity, string? Image)> roblox)
     {
@@ -100,16 +122,151 @@ public sealed class ExecutorSignalScanner
                  .With("note", "hanya nama subfolder yang dicek untuk pola; file script di folder ini dicatat terpisah (EXECUTOR_SCRIPT_CAPTURED)");
                 Publish(o);
                 _scripts?.Register(match.Root, identity, path);
+                EmitProvenance(now, identity, path, p.ExeName);
             }
 
             if (newWhileRoblox && IsUserWritableLocation(path)) CheckUnsigned(now, identity, path, p.ExeName);
         }
 
+        foreach (var pid in roblox.Keys)
+            if (_knownRoblox.Add(pid)) Extend(now + HandleBurstDuration);
+
         if (roblox.Count > 0)
         {
             ScanLoopback(now, roblox, byPid);
             ScanHandles(now, roblox, byPid);
+            ScanOverlays(now, roblox, byPid);
         }
+    }
+
+    /// <summary>
+    /// Tick cepat di antara rekonsiliasi: snapshot proses (Toolhelp, murah). Proses baru saat Roblox berjalan memperpanjang burst;
+    /// selama burst aktif, tabel handle dipindai tiap tick. Di luar burst tidak melakukan apa-apa selain snapshot.
+    /// </summary>
+    public void FastScan(DateTimeOffset now, IReadOnlyList<RawProcess> snapshot, IReadOnlyDictionary<int, (ProcessIdentity Identity, string? Image)> roblox)
+    {
+        var fresh = _fastPids.Count > 0 && snapshot.Any(p => !_fastPids.Contains(p.Pid));
+        _fastPids.Clear();
+        foreach (var p in snapshot) _fastPids.Add(p.Pid);
+        if (roblox.Count == 0) return;
+        if (fresh) Extend(now + NewProcessBurstDuration);
+        if (!BurstActive(now)) return;
+        FastHandleScans++;
+        var byPid = new Dictionary<int, RawProcess>(snapshot.Count);
+        foreach (var p in snapshot) byPid[p.Pid] = p;
+        ScanHandles(now, roblox, byPid);
+    }
+
+    private void Extend(DateTimeOffset until)
+    {
+        if (until > _burstUntil) _burstUntil = until;
+    }
+
+    private void ScanOverlays(DateTimeOffset now, IReadOnlyDictionary<int, (ProcessIdentity Identity, string? Image)> roblox, Dictionary<int, RawProcess> byPid)
+    {
+        if (_windows is null) return;
+        var result = _windows.Snapshot();
+        if (result.Status != ProbeStatus.Ok || result.Value is null)
+        {
+            if (!_windowsUnavailableReported)
+            {
+                _windowsUnavailableReported = true;
+                Publish(new Observation { EventType = EventTypes.CheckUnavailable, Source = Source, EventTime = now, Category = EventCategory.Coverage }
+                    .With("check", "overlay_windows").With("api", result.Api ?? "EnumWindows").With("status", result.Status.ToString())
+                    .With("win32_error", result.ErrorCode?.ToString(CultureInfo.InvariantCulture)).With("reason", result.Detail));
+            }
+            return;
+        }
+        var windows = result.Value;
+        foreach (var robloxPid in roblox.Keys)
+        {
+            var main = windows.Where(w => w.Visible && w.Pid == robloxPid).MaxBy(w => w.Area);
+            if (main is null || main.Area < 200 * 200) continue;
+            foreach (var w in windows)
+            {
+                if (w.Pid is 0 or 4 || w.Pid == _selfPid || roblox.ContainsKey(w.Pid)) continue;
+                if (!IsOverlayOver(w, main, out var coverage)) continue;
+                var name = byPid.GetValueOrDefault(w.Pid)?.ExeName;
+                if (name is not null && _matcher.IsRobloxName(name)) continue;
+                var key = $"{w.Pid}|{name}|{robloxPid}";
+                if (_overlayReported.Count >= MaxCache || !_overlayReported.Add(key)) continue;
+
+                var details = _inspector.GetDetails(w.Pid);
+                var image = details.Value?.ImagePath;
+                if (image is not null && _matcher.IsRobloxImage(image)) continue;
+                var actor = new ProcessIdentity(w.Pid, details.Value?.StartTime);
+                var sig = image is not null && _signatures.IsAvailable ? _signatures.Verify(image) : null;
+                var (ident, robloxImage) = roblox[robloxPid];
+
+                OverlayMatches++;
+                var o = new Observation
+                {
+                    EventType = EventTypes.OverlayOverRoblox,
+                    Source = Source,
+                    EventTime = now,
+                    Subject = ident,
+                    SubjectImage = robloxImage,
+                    Actor = actor,
+                    ActorImage = image,
+                    HashPath = image,
+                    HashPurpose = image is null ? HashPurpose.None : HashPurpose.ProcessImage,
+                };
+                o.With("actor_name", name).With("window_class", w.ClassName)
+                 .With("ex_style", "0x" + w.ExStyle.ToString("X", CultureInfo.InvariantCulture)).With("flags", ExStyleNames(w.ExStyle))
+                 .With("coverage", $"{Math.Round(coverage * 100):0}% jendela Roblox")
+                 .With("signature", sig?.Status).With("signer", sig?.Signer)
+                 .With("actor_details", details.Status == ProbeStatus.Ok ? null : details.Detail)
+                 .With("note", "judul jendela dan isi layar tidak diambil. Discord/NVIDIA/Steam/OBS/Medal/Xbox Game Bar juga membuat overlay seperti ini");
+                Publish(o);
+                if (image is not null) EmitProvenance(now, actor, image, name);
+            }
+        }
+    }
+
+    // WS_EX_TOPMOST 0x8, WS_EX_TRANSPARENT 0x20, WS_EX_LAYERED 0x80000, WS_EX_TOOLWINDOW 0x80, WS_EX_NOACTIVATE 0x8000000
+    private const uint ExTopmost = 0x8, ExTransparent = 0x20, ExLayered = 0x80000, ExToolWindow = 0x80, ExNoActivate = 0x8000000;
+
+    /// <summary>Overlay: terlihat, topmost, layered/transparan (klik tembus), dan menutupi ≥ 50% jendela Roblox.</summary>
+    public static bool IsOverlayOver(WindowInfo w, WindowInfo target, out double coverage)
+    {
+        coverage = 0;
+        if (!w.Visible || (w.ExStyle & ExTopmost) == 0 || (w.ExStyle & (ExLayered | ExTransparent)) == 0 || target.Area <= 0) return false;
+        long ix = Math.Max(0, Math.Min(w.Right, target.Right) - Math.Max(w.Left, target.Left));
+        long iy = Math.Max(0, Math.Min(w.Bottom, target.Bottom) - Math.Max(w.Top, target.Top));
+        coverage = (double)(ix * iy) / target.Area;
+        return coverage >= 0.5;
+    }
+
+    public static string ExStyleNames(uint ex)
+    {
+        var names = new List<string>(5);
+        if ((ex & ExTopmost) != 0) names.Add("TOPMOST");
+        if ((ex & ExLayered) != 0) names.Add("LAYERED");
+        if ((ex & ExTransparent) != 0) names.Add("TRANSPARENT");
+        if ((ex & ExToolWindow) != 0) names.Add("TOOLWINDOW");
+        if ((ex & ExNoActivate) != 0) names.Add("NOACTIVATE");
+        return string.Join("|", names);
+    }
+
+    /// <summary>Satu baris asal-usul per pelaku (PID + image). suspicious=yes (unsigned/ter-pack) dihitung korelator sebagai C.</summary>
+    private void EmitProvenance(DateTimeOffset now, ProcessIdentity actor, string image, string? name)
+    {
+        var key = actor.Pid.ToString(CultureInfo.InvariantCulture) + "|" + image;
+        if (_provenanceReported.Count >= MaxCache || !_provenanceReported.Add(key)) return;
+        var p = _provenance.Inspect(image);
+        var o = new Observation
+        {
+            EventType = EventTypes.ExecutableProvenance,
+            Source = Source,
+            EventTime = now,
+            Actor = actor,
+            ActorImage = image,
+        };
+        o.With("name", name ?? Path.GetFileName(image));
+        p.AddTo(o);
+        o.With("suspicious", p.Suspicious ? "yes" : "no")
+         .With("note", "asal-usul file pelaku sinyal lain. Unsigned/packer/lokasi download saja bukan bukti");
+        Publish(o);
     }
 
     private void ScanHandles(DateTimeOffset now, IReadOnlyDictionary<int, (ProcessIdentity Identity, string? Image)> roblox, Dictionary<int, RawProcess> byPid)
@@ -170,6 +327,7 @@ public sealed class ExecutorSignalScanner
 
             if (image is not null && sig is not null && !sig.Status.StartsWith("Valid", StringComparison.OrdinalIgnoreCase) && _unsignedChecked.Add(actor.Key))
                 PublishUnsigned(now, actor, image, name ?? Path.GetFileName(image), sig, "pemilik handle memori ke Roblox (lihat PROCESS_HANDLE_TO_ROBLOX); unsigned saja bukan bukti");
+            if (image is not null) EmitProvenance(now, actor, image, name);
         }
 
         foreach (var pid in result.Value.UnresolvedOwners)
@@ -262,6 +420,7 @@ public sealed class ExecutorSignalScanner
              .With("actor_details", details.Status == ProbeStatus.Ok ? null : details.Detail)
              .With("note", "metadata koneksi saja; isi lalu lintas tidak dibaca. Software lain (proxy, overlay, alat dev) juga bisa terhubung ke localhost");
             Publish(o);
+            if (actorImage is not null) EmitProvenance(now, actor, actorImage, byPid.GetValueOrDefault(hit.PeerPid)?.ExeName);
         }
     }
 
@@ -307,14 +466,20 @@ public sealed class ExecutorSignalScanner
         {
             if (Path.GetPathRoot(dir) is { } root && string.Equals(Path.TrimEndingDirectorySeparator(root), Path.TrimEndingDirectorySeparator(dir), StringComparison.OrdinalIgnoreCase))
                 break;
-            var m = MarkersIn(dir);
-            var autoexec = m.Contains("autoexec");
-            var workspace = m.Contains("workspace");
-            var monaco = m.Contains("monaco");
-            if (autoexec && workspace || (autoexec || workspace) && monaco) return new FolderMatch(dir, m);
+            if (MatchDirectory(dir) is { } match) return match;
             dir = Path.GetDirectoryName(dir);
         }
         return null;
+    }
+
+    /// <summary>Pola executor pada satu folder (tanpa naik ke induk). Hanya nama subfolder yang dibaca.</summary>
+    public static FolderMatch? MatchDirectory(string dir)
+    {
+        var m = MarkersIn(dir);
+        var autoexec = m.Contains("autoexec");
+        var workspace = m.Contains("workspace");
+        var monaco = m.Contains("monaco");
+        return autoexec && workspace || (autoexec || workspace) && monaco ? new FolderMatch(dir, m) : null;
     }
 
     private static List<string> MarkersIn(string dir)

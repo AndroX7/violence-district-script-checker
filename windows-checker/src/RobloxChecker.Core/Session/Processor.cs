@@ -164,7 +164,12 @@ public sealed class Processor
     }
 
     private static string ScopeOf(Observation o) =>
-        o.Get("scope") ?? (o.HashPurpose == HashPurpose.Module ? "module" : "roblox_install");
+        o.Get("scope") ?? o.HashPurpose switch
+        {
+            HashPurpose.Module => "module",
+            HashPurpose.ProcessImage => "process_image",
+            _ => "roblox_install",
+        };
 
     private static string EnrichmentTypeFor(HashPurpose p) => p switch
     {

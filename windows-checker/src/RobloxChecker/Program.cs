@@ -12,7 +12,7 @@ namespace RobloxChecker;
 
 internal static class Program
 {
-    private const string Version = "0.4.0-rc.1";
+    private const string Version = "0.5.0-rc.1";
     internal const string BuildStatus = "KANDIDAT PENGUJIAN WINDOWS — belum tervalidasi untuk penggunaan pada pemain";
 
     private sealed class Args
@@ -150,6 +150,29 @@ internal static class Program
         }
     }
 
+    /// <summary>Folder tempat executor biasanya diekstrak. Hanya nama folder yang dibaca (lihat EnvironmentScanner).</summary>
+    private static List<(string Path, int Depth)> UserFolderRoots()
+    {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var roots = new List<(string, int)>
+        {
+            (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), 2),
+            (Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 2),
+            (Path.Combine(profile, "Downloads"), 2),
+            (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), 2),
+            (Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), 1),
+        };
+        foreach (var d in DriveInfo.GetDrives())
+        {
+            try
+            {
+                if (d.DriveType == DriveType.Fixed && d.IsReady) roots.Add((d.RootDirectory.FullName, 1));
+            }
+            catch (IOException) { }
+        }
+        return roots.Where(r => !string.IsNullOrEmpty(r.Item1)).ToList();
+    }
+
     private static PlatformServices BuildWindowsPlatform(CheckerConfig config, CheckerMode mode, List<string> validationDirs)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
@@ -175,6 +198,12 @@ internal static class Program
             SignatureVerifier = new WinSignatureVerifier(),
             ConnectionSource = new WinConnectionSource(),
             HandleSource = new WinHandleSource(),
+            WindowSource = new WinWindowSource(),
+            DriverSource = new WinDriverSource(),
+            ExecutionHistorySource = new WinExecutionHistorySource(),
+            PipeSource = new WinPipeSource(),
+            UserFolderRoots = UserFolderRoots(),
+            SelfImage = Environment.ProcessPath,
             InstallDirectories = dirs,
             VersionRoots = roots,
             InstallDiscoveryNote = note,

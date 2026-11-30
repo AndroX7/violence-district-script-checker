@@ -10,19 +10,21 @@ namespace RobloxChecker.Core.Analysis;
 ///   D  akses tulis/buat thread ke Roblox: PROCESS_ACCESS_OBSERVED atau PROCESS_HANDLE_TO_ROBLOX (hak tulis),
 ///      REMOTE_THREAD_OBSERVED, atau SUSPECTED_INJECTION
 ///   E  handle baca memori saja ke Roblox: PROCESS_HANDLE_TO_ROBLOX (VM_READ tanpa hak tulis)
-///   C  UNSIGNED_USER_PROCESS: tidak dihitung sendirian (lokasi/unsigned saja bukan bukti), hanya menguatkan D/E.
+///   U  overlay di atas Roblox dari proses yang tanda tangannya tidak Valid (OVERLAY_OVER_ROBLOX)
+///   C  provenance mencurigakan: UNSIGNED_USER_PROCESS, atau EXECUTABLE_PROVENANCE suspicious=yes (unsigned/ter-pack).
+///      Tidak pernah dihitung sendirian, hanya menguatkan D/E/U.
+/// Kategori perilaku independen: Akses (D atau E), IPC (A), Folder (B), UI (U).
 /// Aturan EXECUTOR_BEHAVIOR_SUSPECTED:
-///   A + B                 → REVIEW (keyakinan tinggi)
-///   E + A, E + B          → REVIEW
-///   D + C, E + C          → REVIEW (pola executor external: proses unsigned membaca/menulis memori Roblox)
-///   D + A, D + B          → HIGH
-///   satu sinyal           → tidak ada temuan korelasi (sinyalnya sendiri maksimal REVIEW)
+///   D + ≥1 kategori perilaku lain              → HIGH
+///   ≥2 kategori perilaku (mis. A+B, E+U, E+A)  → REVIEW (keyakinan tinggi)
+///   D/E/U + C                                  → REVIEW (pola executor external/ESP: proses unsigned/ter-pack di memori/layar Roblox)
+///   satu sinyal                                → tidak ada temuan korelasi (sinyalnya sendiri maksimal REVIEW)
 /// Temuan ditulis ulang hanya bila tingkatnya naik.
 /// </summary>
 public sealed class ExecutorCorrelator
 {
     [Flags]
-    private enum Sig { None = 0, A = 1, B = 2, C = 4, D = 8, E = 16 }
+    private enum Sig { None = 0, A = 1, B = 2, C = 4, D = 8, E = 16, U = 32 }
 
     private sealed class Actor
     {
@@ -53,6 +55,8 @@ public sealed class ExecutorCorrelator
             EventTypes.LocalIpcToRoblox => Sig.A,
             EventTypes.ExecutorFolderPattern => Sig.B,
             EventTypes.UnsignedUserProcess => Sig.C,
+            EventTypes.ExecutableProvenance when o.Get("suspicious") == "yes" => Sig.C,
+            EventTypes.OverlayOverRoblox when !(o.Get("signature")?.StartsWith("Valid", StringComparison.OrdinalIgnoreCase) ?? false) => Sig.U,
             EventTypes.SuspectedInjection or EventTypes.RemoteThreadObserved => Sig.D,
             EventTypes.ProcessAccessObserved or EventTypes.ProcessHandleToRoblox when RuleEngine.IsWriteCapable(o.Get("granted_access")) => Sig.D,
             EventTypes.ProcessHandleToRoblox => Sig.E,
@@ -99,7 +103,8 @@ public sealed class ExecutorCorrelator
          .With("folder_pattern_event", a.EventIds.GetValueOrDefault(Sig.B))
          .With("write_access_event", a.EventIds.GetValueOrDefault(Sig.D))
          .With("read_handle_event", a.EventIds.GetValueOrDefault(Sig.E))
-         .With("unsigned_context_event", a.EventIds.GetValueOrDefault(Sig.C))
+         .With("overlay_event", a.EventIds.GetValueOrDefault(Sig.U))
+         .With("provenance_event", a.EventIds.GetValueOrDefault(Sig.C))
          .With("actor", a.Identity?.ToString())
          .With("actor_image", a.Image)
          .With("note", "laporan mencantumkan path dan hash pelaku (lihat enrichment sinyal); nama executor tidak dipakai");
@@ -107,29 +112,27 @@ public sealed class ExecutorCorrelator
         return results;
     }
 
-    /// <summary>0 = belum ada temuan, 1 = REVIEW (A+B, E+A/B, D/E+C), 2 = HIGH (D + A/B).</summary>
+    /// <summary>0 = belum ada temuan, 1 = REVIEW, 2 = HIGH. Lihat aturan di ringkasan kelas.</summary>
     private static int LevelOf(Sig s)
     {
-        var a = s.HasFlag(Sig.A);
-        var b = s.HasFlag(Sig.B);
-        var c = s.HasFlag(Sig.C);
         var d = s.HasFlag(Sig.D);
-        var e = s.HasFlag(Sig.E);
-        if (d && (a || b)) return 2;
-        if (a && b) return 1;
-        if (e && (a || b)) return 1;
-        if ((d || e) && c) return 1;
+        var access = d || s.HasFlag(Sig.E);
+        var behaviors = (access ? 1 : 0) + (s.HasFlag(Sig.A) ? 1 : 0) + (s.HasFlag(Sig.B) ? 1 : 0) + (s.HasFlag(Sig.U) ? 1 : 0);
+        if (d && behaviors >= 2) return 2;
+        if (behaviors >= 2) return 1;
+        if ((access || s.HasFlag(Sig.U)) && s.HasFlag(Sig.C)) return 1;
         return 0;
     }
 
     private static string Describe(Sig s)
     {
-        var parts = new List<string>(5);
+        var parts = new List<string>(6);
         if (s.HasFlag(Sig.A)) parts.Add("A:koneksi localhost ke Roblox");
         if (s.HasFlag(Sig.B)) parts.Add("B:pola folder executor");
         if (s.HasFlag(Sig.D)) parts.Add("D:akses tulis/thread ke Roblox");
         if (s.HasFlag(Sig.E)) parts.Add("E:handle baca memori Roblox");
-        if (s.HasFlag(Sig.C)) parts.Add("C:tanpa tanda tangan valid");
+        if (s.HasFlag(Sig.U)) parts.Add("U:overlay di atas Roblox");
+        if (s.HasFlag(Sig.C)) parts.Add("C:unsigned/ter-pack");
         return string.Join(" + ", parts);
     }
 

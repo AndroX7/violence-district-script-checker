@@ -159,6 +159,54 @@ public sealed class RuleEngine
                         "Proses tanpa tanda tangan valid memegang handle baca memori (VM_READ) ke Roblox. Executor external dan ESP membaca " +
                         "memori Roblox dengan cara ini; alat monitoring juga bisa. Tinjau path & hash pelaku.");
 
+            case EventTypes.OverlayOverRoblox:
+                return SignedValid(o.Get("signature"))
+                    ? new Verdict(Severity.Info,
+                        "Overlay dari proses bertanda tangan valid di atas jendela Roblox (umum: Discord, NVIDIA, Steam, OBS, Medal, Xbox Game Bar).")
+                    : new Verdict(Severity.Review,
+                        "Jendela overlay klik-tembus (topmost + layered/transparan) dari proses tanpa tanda tangan valid menutupi jendela Roblox. " +
+                        "ESP dan menu cheat external menggambar dengan cara ini; alat overlay pihak ketiga juga bisa. Isi layar tidak diambil.");
+
+            case EventTypes.ExecutableProvenance:
+                return new Verdict(Severity.Info,
+                    "Asal-usul file dari proses yang memicu sinyal lain (tanda tangan, packer, waktu file, sumber download). " +
+                    "Unsigned/ter-pack/hasil download saja bukan bukti; dipakai korelasi sebagai penguat.");
+
+            case EventTypes.RobloxDirForeignBinary:
+                return new Verdict(Severity.Review,
+                    "DLL/EXE di folder versi Roblox yang tidak ditandatangani Roblox Corporation/Microsoft. Roblox memuat DLL dari foldernya sendiri " +
+                    "lebih dulu, sehingga file seperti ini bisa menjadi DLL proxy/loader. Penjelasan lain: mod grafis (ReShade dll.), launcher pihak ketiga.");
+
+            case EventTypes.ExecutorFolderFound:
+                return new Verdict(Severity.Review,
+                    $"Folder dengan struktur khas executor ({o.Get("markers")}) ditemukan di folder pengguna, walau programnya tidak berjalan. " +
+                    "Menunjukkan executor pernah dipasang/diekstrak, bukan bahwa dipakai pada sesi ini. Lihat last_activity dan EXECUTOR_SCRIPT_CAPTURED.");
+
+            case EventTypes.SuspiciousDriver:
+                return new Verdict(Severity.Review,
+                    $"Driver kernel aktif dengan ciri yang dipakai cheat berbasis driver ({o.Get("reasons")}). Driver pihak ketiga sah juga bisa memenuhi ini.");
+
+            case EventTypes.DriverChangeDuringSession:
+                return o.Get("suspicious") == "yes"
+                    ? new Verdict(Severity.Review,
+                        $"Driver dimuat selama sesi dengan ciri mencurigakan ({o.Get("reasons")}). Pola loader driver rentan: muat driver, petakan cheat, hapus driver.")
+                    : new Verdict(Severity.Info, "Driver dimuat/berhenti selama sesi (perangkat USB, update, dan software sah juga melakukannya).");
+
+            case EventTypes.CodeIntegrityStatus:
+                return o.Get("concern") is { } concern
+                    ? new Verdict(Severity.Review,
+                        $"Konfigurasi keamanan kernel melemah: {concern}. Ini memudahkan pemuatan driver cheat; developer driver juga sering memakainya.")
+                    : new Verdict(Severity.Info, "Status Code Integrity Windows normal.");
+
+            case EventTypes.HistoricalExecution:
+                return o.Get("level") == "review"
+                    ? new Verdict(Severity.Review,
+                        o.Get("executor_root") is not null
+                            ? "Program dari folder berpola executor pernah dijalankan (jejak eksekusi Windows)."
+                            : "Program tanpa tanda tangan valid dan ter-pack dari folder pengguna pernah dijalankan (jejak eksekusi Windows).")
+                    : new Verdict(Severity.Info,
+                        "Program tanpa tanda tangan valid/ter-pack, atau yang filenya sudah dihapus, pernah dijalankan dari folder pengguna dalam rentang lookback.");
+
             case EventTypes.ProcessTamperingObserved:
                 return new Verdict(Severity.High,
                     "Sysmon melaporkan image proses Roblox berbeda dari file di disk (process tampering). Bisa juga false positive Sysmon " +

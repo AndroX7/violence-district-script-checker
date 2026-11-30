@@ -34,13 +34,22 @@ Checker tidak memberi persentase keyakinan, karena belum ada dasar pengukuran un
 | EventType | Severity | Syarat |
 |---|---|---|
 | `SUSPECTED_INJECTION` | HIGH | Dalam jendela korelasi W (default 120 dtk, dihitung dari **waktu kejadian**), pelaku A dan target Roblox T yang sama punya `REMOTE_THREAD_OBSERVED` A→T **dan** `PROCESS_ACCESS_OBSERVED` A→T dengan hak `PROCESS_CREATE_THREAD (0x2)`, `PROCESS_VM_OPERATION (0x8)`, atau `PROCESS_VM_WRITE (0x20)`. Image load ke T dari folder yang sama dengan A dicantumkan sebagai bukti pendukung. Hanya satu temuan per pasangan per jendela. |
-| `EXECUTOR_BEHAVIOR_SUSPECTED` | HIGH / REVIEW | Korelasi per proses pelaku selama sesi (kunci PID + nama image). **HIGH**: sinyal D (akses tulis/buat thread ke Roblox: `PROCESS_ACCESS_OBSERVED` atau `PROCESS_HANDLE_TO_ROBLOX` hak tulis, `REMOTE_THREAD_OBSERVED`, atau `SUSPECTED_INJECTION`) **plus** A atau B. **REVIEW (keyakinan tinggi)**: A + B; E + A/B; D + C atau E + C (pola executor external: proses tanpa tanda tangan valid membaca/menulis memori Roblox). Satu sinyal saja tidak menghasilkan temuan ini, dan C sendirian tidak pernah dihitung. Ditulis ulang hanya kalau tingkatnya naik. |
+| `EXECUTOR_BEHAVIOR_SUSPECTED` | HIGH / REVIEW | Korelasi per proses pelaku selama sesi (kunci PID + nama image). Kategori perilaku independen: **Akses** (D = hak tulis/buat thread ke Roblox dari `PROCESS_ACCESS_OBSERVED`/`PROCESS_HANDLE_TO_ROBLOX`, `REMOTE_THREAD_OBSERVED`, atau `SUSPECTED_INJECTION`; E = handle `VM_READ` saja), **IPC** (A), **Folder** (B), **UI** (U = overlay dari proses yang tanda tangannya tidak `Valid`). Penguat: **C** = `UNSIGNED_USER_PROCESS` atau `EXECUTABLE_PROVENANCE` `suspicious=yes`. **HIGH**: D + minimal satu kategori perilaku lain. **REVIEW (keyakinan tinggi)**: dua kategori perilaku (mis. A + B, E + U, E + A), atau D/E/U + C. Satu sinyal saja tidak menghasilkan temuan ini, dan C sendirian tidak pernah dihitung. Ditulis ulang hanya kalau tingkatnya naik. |
 | `LOCAL_IPC_TO_ROBLOX` (A) | REVIEW | Roblox punya koneksi TCP loopback (127.0.0.0/8, ::1) yang ujung lainnya dimiliki proses lain (bukan Roblox, PID 0/4, atau checker). Dari `GetExtendedTcpTable`, tanpa admin. Satu baris per (pelaku, Roblox, port). Isi lalu lintas tidak dibaca. |
 | `EXECUTOR_FOLDER_PATTERN` (B) | REVIEW | Proses berjalan dari folder (atau induknya) yang berisi subfolder `autoexec` + `workspace`, atau salah satunya + folder editor `monaco*`. Yang dicek hanya nama subfolder. Proses di `%WINDIR%` dilewati. |
 | `PROCESS_HANDLE_TO_ROBLOX` (D/E) | REVIEW / INFO | Proses lain memegang handle ke Roblox dengan `VM_READ`, `VM_WRITE`, `VM_OPERATION`, atau `CREATE_THREAD`. Dari tabel handle Windows (`NtQuerySystemInformation`), tanpa Sysmon dan tanpa admin. Proses Roblox, checker, PID 0/4, dan image di `%WINDIR%` (kecuali `Temp`) dilewati. **REVIEW** kalau ada hak tulis (dihitung sebagai D), atau hanya `VM_READ` dari proses yang tanda tangannya tidak `Valid` (E). **INFO** kalau hanya `VM_READ` dari proses bertanda tangan valid (antivirus, overlay, perekam). Satu baris per (pelaku, Roblox, hak akses). Memori tidak dibaca. Pemilik yang tidak bisa diperiksa dicatat `CHECK_UNAVAILABLE process_handles_owner`. |
+| `OVERLAY_OVER_ROBLOX` (U) | REVIEW / INFO | Jendela proses lain yang terlihat, `WS_EX_TOPMOST`, dan `WS_EX_LAYERED` atau `WS_EX_TRANSPARENT`, menutupi ≥ 50% jendela Roblox terbesar. Dari `EnumWindows`, tanpa admin. Judul jendela dan isi layar tidak diambil, hanya nama class. **REVIEW** kalau tanda tangan pelaku tidak `Valid` (dihitung sebagai U), **INFO** kalau valid (Discord, NVIDIA, Steam, OBS, Medal, Xbox Game Bar). |
+| `EXECUTABLE_PROVENANCE` | INFO | Sekali per pelaku sinyal A/B/D/E/U: tanda tangan, tanda packer (nama section packer umum, section RWX, entropi section entry point > 7,2), waktu file, dan Mark-of-the-Web (zona + URL asal download tanpa query string). `suspicious=yes` (unsigned atau ter-pack) dihitung sebagai C. |
 | `UNSIGNED_USER_PROCESS` (C) | INFO | Tanda tangan tidak `Valid`, dan salah satu dari: (1) proses muncul setelah checker mulai, saat Roblox berjalan, dengan path di Downloads/AppData/Temp/Desktop; atau (2) proses memegang handle memori ke Roblox (`PROCESS_HANDLE_TO_ROBLOX`), kapan pun mulainya dan di mana pun lokasinya. |
 | `EXECUTOR_SCRIPT_CAPTURED` | REVIEW / INFO | File `.lua`/`.luau`/`.txt` di folder yang cocok pola B. Isinya disalin ke `<laporan>_scripts\<sha256-16>_<nama>.txt`. REVIEW kalau file ada di `autoexec`, atau dibuat/diubah selama sesi saat Roblox berjalan. INFO untuk inventaris awal lainnya. Hash yang cocok indikator `sha256` menjadi HIGH. |
 | `EXECUTOR_SCRIPT_DELETED` | REVIEW / INFO | Script di folder executor dihapus. REVIEW kalau Roblox sedang berjalan (pola tulis, jalankan, lalu hapus). |
+| `ROBLOX_DIR_FOREIGN_BINARY` | REVIEW | `.dll`/`.exe`/`.asi` di level teratas folder versi Roblox yang tidak bertanda tangan valid oleh penanda tangan yang mengandung "Roblox Corporation" atau "Microsoft". Dicek sekali per folder versi, termasuk file yang sudah ada sebelum sesi. Menangkap DLL proxy (`version.dll`, `winmm.dll`, dll.). Mod grafis (ReShade) juga bisa terkena. |
+| `EXECUTOR_FOLDER_FOUND` | REVIEW | Folder dengan pola B di `%LOCALAPPDATA%`, `%APPDATA%`, Downloads, Desktop (kedalaman 2), Documents dan root drive tetap (kedalaman 1), walau tidak ada proses yang berjalan dari situ. Hanya nama folder yang dibaca; folder yang cocok didaftarkan ke pengumpul script. `last_activity` = waktu tulis terbaru di autoexec/workspace/scripts. Terpasang ≠ dipakai. |
+| `SUSPICIOUS_DRIVER` | REVIEW | Driver aktif saat checker mulai (Service Control Manager, tanpa admin) yang: filenya tidak ada di disk, dimuat dari Downloads/AppData/Temp/Desktop, di luar `%WINDIR%` dengan tanda tangan embedded tidak `Valid`, atau hash-nya cocok indikator `sha256` (HIGH). Driver di `%WINDIR%` tidak dinilai dari tanda tangan, karena driver bawaan memakai tanda tangan katalog yang tidak dicek di sini. |
+| `DRIVER_CHANGE_DURING_SESSION` | REVIEW / INFO | Driver dimuat atau berhenti selama sesi (dicek tiap `ProcessReconcileSeconds`). REVIEW kalau driver baru memenuhi ciri `SUSPICIOUS_DRIVER`. |
+| `CODE_INTEGRITY_STATUS` | REVIEW / INFO | Dari `SystemCodeIntegrityInformation`, tanpa admin. REVIEW kalau Code Integrity mati, test-signing aktif, atau debug kernel aktif. Status HVCI dicatat. |
+| `HISTORICAL_EXECUTION` | REVIEW / INFO (historis) | Jejak eksekusi Windows: UserAssist dan Compatibility Assistant (tanpa admin), BAM (biasanya butuh admin). **Hanya** `.exe` di Downloads/AppData/Temp/Desktop, dalam `HistoricalLookbackHours` bila waktunya tercatat. REVIEW: exe di folder berpola executor, atau exe yang masih ada, unsigned, dan ter-pack. INFO: exe yang baru dijalankan lalu dihapus, atau yang unsigned/ter-pack. Exe lain tidak dicatat sama sekali. Checker sendiri dan nama proses Roblox dikecualikan. |
+| Named pipe baru (`PIPE_CREATED` dari `PipeSnapshot`) | REVIEW | Pipe yang muncul setelah checker mulai dan namanya cocok indikator `pipe_name`. Pipe lain hanya dicatat namanya di ringkasan (maks 30, saat Roblox berjalan). Pipe tidak pernah dibuka, karena membuka pipe executor bisa mengganggu koneksinya. |
 | `REMOTE_THREAD_OBSERVED` | REVIEW | Sysmon 8 dengan target proses Roblox. |
 | `PROCESS_ACCESS_OBSERVED` | REVIEW / INFO | Sysmon 10 dengan target Roblox. REVIEW jika hak aksesnya termasuk tulis/operasi memori/pembuatan thread; INFO jika hanya query/baca. Akses ke diri sendiri dibuang. |
 | `PROCESS_TAMPERING_OBSERVED` | HIGH | Sysmon 25 pada proses Roblox. Penjelasan lain: false positive Sysmon, atau update di tengah jalan. |
@@ -76,6 +85,17 @@ File bawaannya **kosong**. Checker tidak menyertakan hash atau nama executor kar
       "date": "2026-11-01", "reason": "<kenapa file ini relevan>" }
   ]
 }
+```
+
+### Driver rentan dari LOLDrivers
+
+`validation/Import-DriverIndicators.ps1` mengubah daftar publik [loldrivers.io](https://www.loldrivers.io/) menjadi entri
+`sha256` (sumber, tanggal, dan alasan terisi otomatis) dan menggabungkannya ke `indicators.json`. Driver aktif yang hash-nya
+cocok menjadi HIGH. Daftar tidak disertakan di paket supaya tetap bisa diperbarui dan asal-usulnya jelas.
+
+```powershell
+.\validation\Import-DriverIndicators.ps1 -IndicatorsPath .\indicators.json            # unduh dari loldrivers.io
+.\validation\Import-DriverIndicators.ps1 -IndicatorsPath .\indicators.json -SourceJson .\drivers.json   # offline
 ```
 
 ## Baseline tepercaya (`--baseline`)
@@ -135,6 +155,10 @@ mengunduh baseline secara otomatis. Contohnya ada di `docs/baseline.example.json
 | `FlushIntervalMs` | 1000 | 100–5000 | Flush batch. HIGH di-flush ke disk langsung. |
 | `ResourceSampleSeconds` / `ResourceLogSeconds` | 5 / 60 | | Pengukuran resource dan penulisan `RESOURCE_STATS`. |
 | `ExecutorSignals` | true | | Sinyal A/B/C, handle memori ke Roblox, dan korelasi `EXECUTOR_BEHAVIOR_SUSPECTED`. Berlaku di semua mode. |
+| `OverlayCheck` | true | | `OVERLAY_OVER_ROBLOX` (butuh `ExecutorSignals`). |
+| `FastTickSeconds` / `HandleBurstSeconds` | 2 / 120 | 1–10 / 0–900 | Scan tabel handle tiap `FastTickSeconds` selama `HandleBurstSeconds` setelah proses Roblox baru terlihat, dan 60 dtk (maks `HandleBurstSeconds`) setelah proses baru muncul saat Roblox berjalan. `0` mematikan burst. |
+| `EnvironmentChecks` | true | | Folder versi Roblox, folder executor di folder pengguna, driver, Code Integrity, named pipe. |
+| `ExecutionHistory` | true | | `HISTORICAL_EXECUTION`. `false` berarti jejak eksekusi Windows tidak dibaca sama sekali. |
 | `CaptureExecutorScripts` | true | | Salin isi file script dari folder executor yang terdeteksi. `false` berarti tidak ada isi file yang dibaca. |
 | `ExecutorScriptExtensions` | `.lua .luau .txt` | | Ekstensi yang dianggap script. |
 | `ExecutorScriptMaxKiB` / `ExecutorScriptMaxFiles` | 512 / 1000 | 4–16384 / 10–20000 | Batas salinan per file (hash tetap dihitung dari file utuh) dan jumlah file inventaris per folder. |

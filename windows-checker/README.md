@@ -99,6 +99,7 @@ Checker **tidak pernah** memasang Sysmon, service, atau driver, tidak mengubah a
 | Path dan waktu mulai proses | `PROCESS_QUERY_LIMITED_INFORMATION` |
 | Daftar modul | Toolhelp32 module snapshot |
 | Peta memori | `PROCESS_QUERY_INFORMATION` |
+| Daftar jendela, driver aktif, named pipe, jejak eksekusi | Tidak membuka handle ke proses lain (`EnumWindows`, Service Control Manager, `\\.\pipe\`, registry read-only) |
 | Pemilik handle memori ke Roblox (fallback Windows 11 24H2+) | `PROCESS_DUP_HANDLE` ke proses pemilik handle. Handle kandidat diduplikasi dengan hak `PROCESS_QUERY_LIMITED_INFORMATION` saja, lalu langsung ditutup. |
 
 Checker tidak memakai `ReadProcessMemory` dan tidak meminta hak tulis apa pun. Jika Windows menolak suatu
@@ -116,8 +117,14 @@ termasuk grup *Event Log Readers*. Hak admin tidak dipakai untuk membuka proses 
   dengan `%USERPROFILE%`.
 - Isi pipe atau isi trafik jaringan tidak dibaca; yang dicatat hanya metadatanya.
 - **Pengecualian:** file script (`.lua`, `.luau`, `.txt`) di folder yang cocok pola executor (subfolder `autoexec` +
-  `workspace`, dan sejenisnya) disalin ke folder `<nama laporan>_scripts` di samping laporan. Folder lain tidak dibaca.
-  Matikan dengan `"CaptureExecutorScripts": false`.
+  `workspace`, dan sejenisnya) disalin ke folder `<nama laporan>_scripts` di samping laporan. Isi folder lain tidak dibaca;
+  untuk mencari pola executor di folder pengguna, yang dibaca hanya nama folder. Matikan dengan `"CaptureExecutorScripts": false`.
+- **Pengecualian:** jejak eksekusi Windows (UserAssist, BAM, Compatibility Assistant) dibaca untuk menemukan executor yang
+  sudah ditutup sebelum pemeriksaan. Yang masuk laporan **hanya** `.exe` di Downloads/AppData/Temp/Desktop yang unsigned,
+  ter-pack, sudah dihapus, atau berada di folder berpola executor. Program lain tidak dicatat. Matikan dengan
+  `"ExecutionHistory": false`.
+- Untuk exe pelaku sinyal, URL asal download dari Mark-of-the-Web (`Zone.Identifier`) dicatat tanpa query string.
+- Untuk overlay, yang dicatat hanya nama class jendela, style, dan posisi. Judul jendela dan isi layar tidak diambil.
 - Checker tidak menghapus file, menutup aplikasi, mengubah registry, atau mematikan antivirus/anti-cheat.
 - Laporan `.txt` lokal **dapat diedit pemilik PC** dan bukan bukti yang tahan manipulasi.
 

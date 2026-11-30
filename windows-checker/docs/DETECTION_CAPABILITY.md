@@ -22,8 +22,15 @@ berfungsi, apa syaratnya, dan apa yang tidak bisa dideteksi.
 | Modul non-sistem di proses Roblox (daftar + hash + tanda tangan) | INFO | Basic, **jika** enumerasi modul diizinkan Windows | Kemungkinan ditolak (CHECK_UNAVAILABLE). Status unsigned atau lokasi tidak pernah dijadikan indikasi. |
 | `EXECUTOR_BEHAVIOR_SUSPECTED` A+B (localhost ke Roblox + folder autoexec/workspace) | REVIEW | Basic, tanpa admin | Tanpa daftar nama. Executor yang memakai named pipe atau mengganti struktur folder bisa lolos. |
 | `PROCESS_HANDLE_TO_ROBLOX` (handle `VM_READ`/`VM_WRITE`/`VM_OPERATION`/`CREATE_THREAD` ke Roblox) | REVIEW / INFO | Basic, tanpa Sysmon. Windows 11 24H2+ tanpa admin memakai fallback `DuplicateHandle`, yang **tidak bisa** memeriksa proses elevated; jalankan checker sebagai Administrator kalau executor dijalankan "Run as administrator". | Menangkap executor external yang tidak inject dan tidak memakai localhost. Lolos kalau executor membaca memori lewat driver kernel (tanpa handle) atau menutup handle di antara scan (tiap 10 dtk). Antivirus dan overlay juga memegang handle seperti ini. Belum diuji di Windows. |
-| `EXECUTOR_BEHAVIOR_SUSPECTED` D/E + C | REVIEW | Basic | Proses tanpa tanda tangan valid yang memegang handle memori ke Roblox. |
-| `EXECUTOR_BEHAVIOR_SUSPECTED` D + A/B | HIGH | Basic (D dari tabel handle) atau Enhanced + Sysmon event 10/8 | |
+| `EXECUTOR_BEHAVIOR_SUSPECTED` D/E/U + C | REVIEW | Basic | Proses unsigned/ter-pack yang memegang handle memori ke Roblox atau menggambar overlay di atasnya. |
+| Scan handle rapat (burst) | — | Basic | Tiap 2 dtk selama 2 menit setelah Roblox mulai dan 60 dtk setelah proses baru muncul. Injector yang membuka-menutup handle dalam < 2 dtk tetap bisa lolos tanpa Sysmon. |
+| `OVERLAY_OVER_ROBLOX` | REVIEW / INFO | Basic, tanpa admin | Menangkap ESP/menu external. Lolos kalau cheat menggambar di dalam proses Roblox (hook DirectX) atau memakai overlay milik aplikasi bertanda tangan valid (hijack overlay Discord/NVIDIA). |
+| `ROBLOX_DIR_FOREIGN_BINARY` | REVIEW | Basic, tanpa admin | DLL proxy/loader di folder Roblox, termasuk yang dipasang sebelum sesi. Mod grafis juga terkena. |
+| `EXECUTOR_FOLDER_FOUND` | REVIEW | Basic, tanpa admin | Executor yang terpasang/diekstrak walau sudah ditutup. Lolos kalau struktur foldernya diubah atau berada di luar folder yang dipindai. |
+| `HISTORICAL_EXECUTION` | REVIEW / INFO (historis) | UserAssist + Compatibility Assistant tanpa admin; BAM butuh admin | Executor yang dijalankan lalu ditutup/dihapus sebelum pemeriksaan. UserAssist hanya mencatat program yang dibuka lewat Explorer/Start. Jejak bisa dihapus pengguna. |
+| `SUSPICIOUS_DRIVER` / `DRIVER_CHANGE_DURING_SESSION` | REVIEW (HIGH dengan indikator) | Basic, tanpa admin | Driver unsigned, dari folder pengguna/Temp, filenya hilang, atau cocok daftar driver rentan (`Import-DriverIndicators.ps1`). Driver yang dipetakan manual tanpa service tidak terlihat. |
+| `CODE_INTEGRITY_STATUS` | REVIEW / INFO | Basic, tanpa admin | Test-signing, debug kernel, atau Code Integrity mati. |
+| `EXECUTOR_BEHAVIOR_SUSPECTED` D + A/B/U | HIGH | Basic (D dari tabel handle) atau Enhanced + Sysmon event 10/8 | |
 | Salinan isi script di folder executor (autoexec, scripts, workspace, tab tersimpan, file sementara) | REVIEW / INFO | Basic, setelah pola folder B cocok | Script yang dikirim langsung ke memori Roblox tanpa file tidak terlihat. |
 | Peta memori (region exec privat / RWX) | INFO | Advanced, jika `VirtualQueryEx` diizinkan | Selalu INFO karena penjelasan sahnya banyak. |
 
@@ -32,6 +39,7 @@ berfungsi, apa syaratnya, dan apa yang tidak bisa dideteksi.
 | Kemampuan | Kenapa |
 |---|---|
 | Mengenali file atau proses executor tertentu (Delta, dll.) berdasarkan hash, nama, nama pipe, atau penanda tangan | Butuh entri indikator yang punya sumber, tanggal, dan alasan. File kosong berarti tidak ada kecocokan sama sekali. |
+| Mengenali driver rentan yang dipakai loader kernel | Butuh indikator `sha256` (mis. dari `Import-DriverIndicators.ps1`). Tanpa itu, hanya ciri lokasi/tanda tangan/file hilang yang dinilai. |
 | Menyimpulkan bahwa program yang pernah berjalan adalah executor (log historis) | Tanpa indikator, event historis hanya dicatat sebagai INFO, kecuali polanya memenuhi aturan perilaku di atas (dibatasi maksimal REVIEW). |
 | Menelusuri startup/service/task untuk executor | Penelusuran hanya dipicu oleh temuan REVIEW/HIGH, jadi tanpa temuan perilaku tidak ada penelusuran. |
 
@@ -39,6 +47,8 @@ berfungsi, apa syaratnya, dan apa yang tidak bisa dideteksi.
 
 - Executor yang **tidak** memakai thread jarak jauh dan tidak memegang handle proses ke Roblox (misalnya baca/tulis
   memori lewat driver kernel, atau komponen yang sudah berada di dalam proses).
+- Cheat berbasis hardware (kartu DMA), cheat yang berjalan di PC kedua, atau Roblox yang dijalankan di dalam VM.
+- Driver cheat yang dipetakan manual ke kernel lalu loader-nya dihapus sebelum checker mulai.
 - Executor mobile atau emulator, seperti Delta di Android. Checker ini hanya memeriksa PC Windows tempat ia dijalankan.
 - Aktivitas di mesin lain, VM lain, atau sebelum rentang log historis.
 - Apa pun yang ditolak Windows. Penolakan dicatat sebagai `CHECK_UNAVAILABLE` beserta nama API dan kode error,

@@ -64,6 +64,45 @@ public interface IHandleSource
     ProbeResult<HandleScanResult> FindProcessHandles(IReadOnlyCollection<int> targetPids, uint accessMask);
 }
 
+/// <summary>Jendela top-level. Judul jendela sengaja tidak diambil (privasi); hanya nama class.</summary>
+public sealed record WindowInfo(int Pid, string ClassName, uint Style, uint ExStyle, int Left, int Top, int Right, int Bottom, bool Visible)
+{
+    public long Area => Math.Max(0L, (long)(Right - Left)) * Math.Max(0L, (long)(Bottom - Top));
+}
+
+/// <summary>Enumerasi jendela top-level (EnumWindows). Tidak butuh admin, tidak membuka handle ke proses.</summary>
+public interface IWindowSource
+{
+    ProbeResult<IReadOnlyList<WindowInfo>> Snapshot();
+}
+
+/// <summary>Driver kernel yang sedang aktif. ImagePath sudah dinormalisasi ke path Win32 bila bisa.</summary>
+public sealed record DriverInfo(string Name, string? ImagePath);
+
+public interface IDriverSource
+{
+    ProbeResult<IReadOnlyList<DriverInfo>> ActiveDrivers();
+    /// <summary>Bit CodeIntegrityOptions (SystemCodeIntegrityInformation).</summary>
+    ProbeResult<uint> CodeIntegrityOptions();
+}
+
+/// <summary>Satu jejak eksekusi program. LastRun null kalau sumbernya tidak menyimpan waktu.</summary>
+public sealed record ExecutionRecord(string Path, DateTimeOffset? LastRun, string Source, int? RunCount = null);
+
+public sealed record ExecutionHistoryResult(string Source, ProbeResult<IReadOnlyList<ExecutionRecord>> Result);
+
+/// <summary>Jejak eksekusi bawaan Windows (UserAssist, BAM, Compatibility Assistant). Read-only.</summary>
+public interface IExecutionHistorySource
+{
+    IReadOnlyList<ExecutionHistoryResult> Read();
+}
+
+/// <summary>Nama named pipe yang ada saat ini. Pipe tidak dibuka/disambungkan.</summary>
+public interface IPipeSource
+{
+    ProbeResult<IReadOnlyList<string>> Snapshot();
+}
+
 public interface ISignatureVerifier
 {
     bool IsAvailable { get; }
@@ -127,6 +166,14 @@ public sealed class PlatformServices
     public ISignatureVerifier SignatureVerifier { get; init; } = new NullSignatureVerifier();
     public IConnectionSource? ConnectionSource { get; init; }
     public IHandleSource? HandleSource { get; init; }
+    public IWindowSource? WindowSource { get; init; }
+    public IDriverSource? DriverSource { get; init; }
+    public IExecutionHistorySource? ExecutionHistorySource { get; init; }
+    public IPipeSource? PipeSource { get; init; }
+    /// <summary>Folder pengguna yang dipindai untuk pola folder executor (nama folder saja).</summary>
+    public List<(string Path, int Depth)> UserFolderRoots { get; init; } = [];
+    /// <summary>Path exe checker sendiri (dikecualikan dari riwayat eksekusi).</summary>
+    public string? SelfImage { get; init; }
     public List<string> InstallDirectories { get; init; } = [];
     public List<string> VersionRoots { get; init; } = [];
     /// <summary>Folder uji tester (opsi --validation-watch-dir). Bukan instalasi Roblox.</summary>

@@ -51,6 +51,15 @@ public sealed class CheckerConfig
     public int ExecutorScriptVaultMaxMiB { get; set; } = 64;
     public int ExecutorScriptScanDepth { get; set; } = 5;
     public int ExecutorMaxRoots { get; set; } = 8;
+    /// <summary>Jendela overlay (topmost + layered/transparan) dari proses lain di atas jendela Roblox.</summary>
+    public bool OverlayCheck { get; set; } = true;
+    /// <summary>Tick cepat untuk scan tabel handle selama burst (setelah Roblox mulai / proses baru muncul).</summary>
+    public int FastTickSeconds { get; set; } = 2;
+    public int HandleBurstSeconds { get; set; } = 120;
+    /// <summary>Folder versi Roblox, folder executor di folder pengguna, driver, Code Integrity, named pipe.</summary>
+    public bool EnvironmentChecks { get; set; } = true;
+    /// <summary>Jejak eksekusi Windows (UserAssist, BAM, Compatibility Assistant), difilter ketat (lihat docs/RULES.md).</summary>
+    public bool ExecutionHistory { get; set; } = true;
 
     public List<string> RobloxProcessNames { get; set; } =
         ["RobloxPlayerBeta.exe", "RobloxStudioBeta.exe", "RobloxPlayerLauncher.exe", "RobloxCrashHandler.exe", "Windows10Universal.exe"];
@@ -113,6 +122,8 @@ public sealed class CheckerConfig
         ExecutorScriptVaultMaxMiB = Clamp(nameof(ExecutorScriptVaultMaxMiB), ExecutorScriptVaultMaxMiB, 1, 1024);
         ExecutorScriptScanDepth = Clamp(nameof(ExecutorScriptScanDepth), ExecutorScriptScanDepth, 1, 10);
         ExecutorMaxRoots = Clamp(nameof(ExecutorMaxRoots), ExecutorMaxRoots, 1, 64);
+        FastTickSeconds = Clamp(nameof(FastTickSeconds), FastTickSeconds, 1, 10);
+        HandleBurstSeconds = Clamp(nameof(HandleBurstSeconds), HandleBurstSeconds, 0, 900);
         if (CpuSoftLimitPercent is < 0.5 or > 50)
         {
             warnings.Add($"CpuSoftLimitPercent={CpuSoftLimitPercent} di luar 0.5–50, dipakai 3");
