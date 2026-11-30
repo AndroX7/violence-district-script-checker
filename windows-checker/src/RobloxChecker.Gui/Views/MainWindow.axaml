@@ -1,0 +1,87 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RobloxChecker.Gui.ViewModels"
+        xmlns:v="using:RobloxChecker.Gui.Views"
+        x:Class="RobloxChecker.Gui.Views.MainWindow"
+        x:ClassModifier="internal"
+        x:DataType="vm:MainViewModel"
+        Title="VDID Checker · Violence District"
+        Icon="avares://VDIDChecker/Assets/app.ico"
+        Width="1280" Height="800" MinWidth="1160" MinHeight="740"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Win}"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="PreferSystemChrome"
+        ExtendClientAreaTitleBarHeightHint="44">
+  <Panel>
+    <Border Background="{StaticResource WindowGlow}" IsHitTestVisible="False"/>
+    <DockPanel>
+      <!-- title bar -->
+      <Border DockPanel.Dock="Top" Height="44" Background="{StaticResource TitleBg}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+        <StackPanel x:Name="TitleContent" Orientation="Horizontal" Spacing="12" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+          <Image Source="avares://VDIDChecker/Assets/logo_vdid.png" Width="26" Height="26" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+          <TextBlock VerticalAlignment="Center" FontSize="13" FontWeight="Bold">
+            <Run Text="VDID Checker"/><Run Text=" · Violence District" Foreground="{StaticResource Muted}" FontWeight="Medium"/>
+          </TextBlock>
+          <Border Classes="chip"><TextBlock Text="{Binding Version}"/></Border>
+          <Border Classes="chip ok" IsVisible="{Binding IsAdmin}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Path Classes="icon" Width="11" Height="11" Stroke="{StaticResource Ok}" StrokeThickness="2.5" Data="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6z"/>
+              <TextBlock Text="Administrator"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="chip warn" IsVisible="{Binding IsNotAdmin}"><TextBlock Text="Not administrator · limited scan"/></Border>
+          <Border Classes="chip sim" IsVisible="{Binding IsSimulation}"><TextBlock Text="SIMULATION · synthetic data"/></Border>
+        </StackPanel>
+      </Border>
+
+      <!-- session strip: membantu admin memastikan share screen live dan PC yang benar -->
+      <Border DockPanel.Dock="Top" Height="40" Background="#B30F1724" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="22,0">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,22,0">
+            <Path Classes="icon" Data="M2 4h20v13H2z M8 21h8 M12 17v4"/>
+            <TextBlock Classes="muted" FontSize="12" Text="PC" VerticalAlignment="Center"/>
+            <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding PcName}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,22,0">
+            <Path Classes="icon" Data="M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>
+            <TextBlock Classes="muted" FontSize="12" Text="Roblox" VerticalAlignment="Center"/>
+            <TextBlock FontSize="12" FontWeight="SemiBold" Text="{Binding RobloxAccount}" VerticalAlignment="Center"/>
+            <TextBlock Classes="mono dim" FontSize="12" IsVisible="{Binding HasRobloxId}" VerticalAlignment="Center">
+              <Run Text="ID "/><Run Text="{Binding RobloxId}"/>
+            </TextBlock>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Panel IsVisible="{Binding IsReadyStatus}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Ellipse Classes="dot" IsVisible="{Binding RobloxRunning}"/>
+                <Ellipse Classes="dot warn" IsVisible="{Binding RobloxNotRunning}"/>
+                <TextBlock Classes="muted" FontSize="12" Text="Roblox is running" IsVisible="{Binding RobloxRunning}"/>
+                <TextBlock Classes="muted" FontSize="12" Text="Roblox is not running" IsVisible="{Binding RobloxNotRunning}"/>
+              </StackPanel>
+            </Panel>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsScanningStatus}">
+              <Ellipse Classes="dot bad pulse"/>
+              <TextBlock FontSize="12" FontWeight="Bold" Foreground="{StaticResource Bad}" Text="SCANNING"/>
+              <TextBlock Classes="muted" FontSize="12" Text="{Binding StartedText, StringFormat='· {0}'}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsFinishedStatus}">
+              <Ellipse Classes="dot cyan"/>
+              <TextBlock Classes="muted" FontSize="12" Text="{Binding FinishedText}"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Ellipse Classes="dot cyan pulse"/>
+            <TextBlock Classes="mono" FontSize="13" Foreground="{StaticResource Cyan}" Text="{Binding Clock}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Panel>
+        <v:StartView IsVisible="{Binding IsStart}"/>
+        <v:ScanningView x:Name="Scanning" IsVisible="{Binding IsScanning}"/>
+        <v:ResultView DataContext="{Binding Result}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsResult}"/>
+      </Panel>
+    </DockPanel>
+  </Panel>
+</Window>

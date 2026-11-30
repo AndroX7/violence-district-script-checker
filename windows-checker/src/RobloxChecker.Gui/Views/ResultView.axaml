@@ -1,0 +1,511 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RobloxChecker.Gui.ViewModels"
+             xmlns:v="using:RobloxChecker.Gui.Views"
+             x:Class="RobloxChecker.Gui.Views.ResultView"
+             x:ClassModifier="internal"
+             x:DataType="vm:ResultViewModel">
+  <UserControl.Styles>
+    <!-- verdict banner per varian -->
+    <Style Selector="Border.verdict">
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="22,14"/>
+      <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="Border.verdict.suspect">
+      <Setter Property="BorderBrush" Value="#73FF4D6D"/>
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+          <GradientStop Offset="0" Color="#3DFF4D6D"/><GradientStop Offset="0.6" Color="#E60F1724"/><GradientStop Offset="1" Color="#E60F1724"/>
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="Border.verdict.clean">
+      <Setter Property="BorderBrush" Value="#6B24E39C"/>
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+          <GradientStop Offset="0" Color="#3324E39C"/><GradientStop Offset="0.6" Color="#E60F1724"/><GradientStop Offset="1" Color="#E60F1724"/>
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="Border.verdict.review">
+      <Setter Property="BorderBrush" Value="#6BFFB321"/>
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+          <GradientStop Offset="0" Color="#33FFB321"/><GradientStop Offset="0.6" Color="#E60F1724"/><GradientStop Offset="1" Color="#E60F1724"/>
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="Border.verdict.incomplete">
+      <Setter Property="BorderBrush" Value="#6B8299B6"/>
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+          <GradientStop Offset="0" Color="#338299B6"/><GradientStop Offset="0.6" Color="#E60F1724"/><GradientStop Offset="1" Color="#E60F1724"/>
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="Border.vbadge">
+      <Setter Property="Width" Value="62"/>
+      <Setter Property="Height" Value="62"/>
+      <Setter Property="CornerRadius" Value="18"/>
+    </Style>
+    <Style Selector="Border.verdict.suspect Border.vbadge"><Setter Property="Background" Value="{StaticResource Bad}"/></Style>
+    <Style Selector="Border.verdict.clean Border.vbadge"><Setter Property="Background" Value="{StaticResource Ok}"/></Style>
+    <Style Selector="Border.verdict.review Border.vbadge"><Setter Property="Background" Value="{StaticResource Warn}"/></Style>
+    <Style Selector="Border.verdict.incomplete Border.vbadge"><Setter Property="Background" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="Border.verdict TextBlock.vtitle">
+      <Setter Property="FontSize" Value="40"/>
+      <Setter Property="FontWeight" Value="Black"/>
+      <Setter Property="LetterSpacing" Value="2"/>
+    </Style>
+    <Style Selector="Border.verdict.suspect TextBlock.vtitle"><Setter Property="Foreground" Value="{StaticResource Bad}"/></Style>
+    <Style Selector="Border.verdict.clean TextBlock.vtitle"><Setter Property="Foreground" Value="{StaticResource Ok}"/></Style>
+    <Style Selector="Border.verdict.review TextBlock.vtitle"><Setter Property="Foreground" Value="{StaticResource Warn}"/></Style>
+    <Style Selector="Border.verdict.incomplete TextBlock.vtitle"><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="Border.cnt">
+      <Setter Property="MinWidth" Value="88"/>
+      <Setter Property="Padding" Value="14,9"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Background" Value="#8C060A12"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <!-- executor row -->
+    <Style Selector="Border.exrow">
+      <Setter Property="Padding" Value="14,10"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Background" Value="#0FFF4D6D"/>
+      <Setter Property="BorderBrush" Value="#47FF4D6D"/>
+    </Style>
+    <Style Selector="Border.exrow.idle">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line2}"/>
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Margin="20,16,20,18">
+    <!-- ===================== verdict ===================== -->
+    <Border DockPanel.Dock="Top" Classes="verdict" Margin="0,0,0,12"
+            Classes.suspect="{Binding IsSuspect}" Classes.clean="{Binding IsClean}"
+            Classes.review="{Binding IsNeedsReview}" Classes.incomplete="{Binding IsIncomplete}">
+      <Panel>
+        <Image Source="avares://VDIDChecker/Assets/logo_vdid.png" Width="320" Height="320" Opacity="0.06"
+               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-120,-40,-120"/>
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="22">
+          <Border Classes="vbadge" VerticalAlignment="Center">
+            <Panel>
+              <Path IsVisible="{Binding IsSuspect}" Width="34" Height="34" Stretch="Uniform" Stroke="#0A0F18" StrokeThickness="2.4" StrokeLineCap="Round" StrokeJoin="Round"
+                    Data="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6z M12 8v5 M12 16.5v.01"/>
+              <Path IsVisible="{Binding IsClean}" Width="34" Height="34" Stretch="Uniform" Stroke="#0A0F18" StrokeThickness="2.4" StrokeLineCap="Round" StrokeJoin="Round"
+                    Data="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6z M8.5 12l2.5 2.5 4.5-5"/>
+              <Path IsVisible="{Binding IsNeedsReview}" Width="34" Height="34" Stretch="Uniform" Stroke="#0A0F18" StrokeThickness="2.4" StrokeLineCap="Round" StrokeJoin="Round"
+                    Data="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M21 21l-4.3-4.3 M11 8v3.5 M11 14v.01"/>
+              <Path IsVisible="{Binding IsIncomplete}" Width="34" Height="34" Stretch="Uniform" Stroke="#0A0F18" StrokeThickness="2.4" StrokeLineCap="Round" StrokeJoin="Round"
+                    Data="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2"/>
+            </Panel>
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Classes="label" Text="SCAN RESULT"/>
+            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,4"><TextBlock Classes="vtitle" Text="{Binding Headline}"/></Viewbox>
+            <TextBlock FontSize="13.5" Foreground="{StaticResource TextSoft}" Text="{Binding Description}" TextWrapping="Wrap"/>
+            <WrapPanel ItemSpacing="6" LineSpacing="6" Margin="0,8,0,0">
+              <Border Classes="chip sim" IsVisible="{Binding Simulation}">
+                <TextBlock Text="SIMULATION · synthetic data, not a real check"/>
+              </Border>
+              <Border Classes="chip warn" IsVisible="{Binding IsQuickScan}">
+                <TextBlock Text="QUICK SCAN · limited coverage, run a Full Scan if the admin asks"/>
+              </Border>
+              <Border Classes="chip warn" IsVisible="{Binding StoppedEarly}">
+                <TextBlock Text="STOPPED EARLY · some checks may not have finished"/>
+              </Border>
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Classes="cnt">
+              <StackPanel>
+                <TextBlock FontSize="24" FontWeight="ExtraBold" Text="{Binding High}" Foreground="{Binding HighIsZero, Converter={x:Static v:Brushes.HighCount}}"/>
+                <TextBlock Classes="label" FontSize="10.5" Text="HIGH"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="cnt">
+              <StackPanel>
+                <TextBlock FontSize="24" FontWeight="ExtraBold" Text="{Binding Review}" Foreground="{Binding ReviewIsZero, Converter={x:Static v:Brushes.ReviewCount}}"/>
+                <TextBlock Classes="label" FontSize="10.5" Text="REVIEW"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="cnt">
+              <StackPanel>
+                <TextBlock FontSize="24" FontWeight="ExtraBold" Text="{Binding Info}" Foreground="{StaticResource Cyan}"/>
+                <TextBlock Classes="label" FontSize="10.5" Text="INFO"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+          <Border Grid.Column="3" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="16,0,0,0" VerticalAlignment="Center">
+            <StackPanel Spacing="4">
+              <TextBlock FontSize="12" Classes="muted"><Run Text="Mode "/><Run Text="{Binding Mode}" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Text}"/></TextBlock>
+              <TextBlock FontSize="12" Classes="muted"><Run Text="Report "/><Run Text="{Binding ReportId}" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Text}"/></TextBlock>
+              <TextBlock FontSize="12" Classes="muted"><Run Text="Roblox "/><Run Text="{Binding RobloxSignature}" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Text}"/></TextBlock>
+              <TextBlock FontSize="12" Foreground="{StaticResource Bad}" IsVisible="{Binding ReportIncomplete}" Text="Report incomplete"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Panel>
+    </Border>
+
+    <Grid ColumnDefinitions="1.25*,*" ColumnSpacing="12">
+      <!-- ===================== left column ===================== -->
+      <Panel>
+        <!-- A. executor + loader trail -->
+        <Grid RowDefinitions="Auto,*" RowSpacing="12" IsVisible="{Binding ShowExecutorPanel}">
+          <Border Classes="card" Padding="18,14,18,12">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
+                <Path Classes="icon" Stroke="{StaticResource Bad}" StrokeThickness="2.2" Data="M3 4h18v14H3z M7 9l3 3-3 3 M13 15h4"/>
+                <TextBlock Grid.Column="1" Classes="label bright" Text="EXECUTOR DETECTED" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Classes="muted" FontSize="11.5" Text="{Binding ExecutorCountText}" VerticalAlignment="Center"/>
+              </Grid>
+              <ScrollViewer MaxHeight="230" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Executors}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ExecutorViewModel">
+                      <StackPanel Spacing="8">
+                        <Border Classes="exrow" Classes.idle="{Binding IsNotRunning}">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Border Width="44" Height="44" CornerRadius="12" BorderThickness="1" BorderBrush="#66FF4D6D">
+                              <Border.Background>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                  <GradientStop Offset="0" Color="#3A1220"/><GradientStop Offset="1" Color="#1A0B12"/>
+                                </LinearGradientBrush>
+                              </Border.Background>
+                              <TextBlock Text="{Binding Initials}" FontSize="19" FontWeight="Black" Foreground="{StaticResource Bad}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="ExtraBold"/>
+                                <Border CornerRadius="99" Padding="8,2" Background="#24FF4D6D" IsVisible="{Binding IsRunning}" VerticalAlignment="Center">
+                                  <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Ellipse Classes="dot bad pulse" Width="6" Height="6"/>
+                                    <TextBlock Text="RUNNING" FontSize="10.5" FontWeight="ExtraBold" LetterSpacing="0.8" Foreground="{StaticResource Bad}"/>
+                                  </StackPanel>
+                                </Border>
+                                <Border CornerRadius="99" Padding="8,2" Background="{StaticResource Surface3}" IsVisible="{Binding IsNotRunning}" VerticalAlignment="Center">
+                                  <TextBlock Text="NOT RUNNING" FontSize="10.5" FontWeight="ExtraBold" LetterSpacing="0.8" Foreground="{StaticResource Muted}"/>
+                                </Border>
+                              </StackPanel>
+                              <TextBlock Classes="muted" FontSize="12" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Width="160" VerticalAlignment="Center" Spacing="6">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="muted" FontSize="11" FontWeight="SemiBold" Text="Confidence"/>
+                                <TextBlock Grid.Column="1" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Bad}" Text="{Binding ConfidenceText}"/>
+                              </Grid>
+                              <ItemsControl ItemsSource="{Binding Bars}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" ColumnSpacing="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="x:Boolean">
+                                    <Border Height="6" CornerRadius="3" Background="{Binding Converter={x:Static v:Brushes.BarFill}}"/>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding Signals}">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SignalViewModel">
+                              <Border CornerRadius="8" Padding="8,4" Background="{StaticResource Surface3}" BorderBrush="#66FF4D6D" BorderThickness="1">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Classes="mono" FontSize="10" FontWeight="Bold" Foreground="{StaticResource Bad}" Text="{Binding Letter}" VerticalAlignment="Center"/>
+                                  <TextBlock FontSize="11" Foreground="#C9D6E6" Text="{Binding Label}"/>
+                                </StackPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Row="1" Classes="card" Padding="18,14,18,10" IsVisible="{Binding HasTrail}">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="0,0,0,10">
+                <Path Classes="icon" Stroke="{StaticResource Cyan}" StrokeThickness="2.2" Data="M6 3.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5 M18 15.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5 M8.5 6H14a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 8"/>
+                <TextBlock Grid.Column="1" Classes="label bright" Text="LOADER TRAIL · WHERE IT CAME FROM" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Classes="muted" FontSize="11.5" Text="{Binding PrimaryName}" VerticalAlignment="Center"/>
+              </Grid>
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Panel>
+                  <Rectangle Width="2" HorizontalAlignment="Left" Margin="15,18,0,34" Opacity="0.55">
+                    <Rectangle.Fill>
+                      <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+                        <GradientStop Offset="0" Color="#22D8F0"/><GradientStop Offset="0.5" Color="#2F7BFF"/><GradientStop Offset="1" Color="#FF4D6D"/>
+                      </LinearGradientBrush>
+                    </Rectangle.Fill>
+                  </Rectangle>
+                  <ItemsControl ItemsSource="{Binding PrimaryTrail}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="12"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:TrailStepViewModel">
+                        <Grid ColumnDefinitions="32,*" ColumnSpacing="14">
+                          <Panel Width="32" Height="32" VerticalAlignment="Top">
+                            <Ellipse Fill="{StaticResource Surface}" StrokeThickness="2" Stroke="{StaticResource Cyan}" IsVisible="{Binding IsDownload}"/>
+                            <Ellipse Fill="{StaticResource Surface}" StrokeThickness="2" Stroke="{StaticResource Blue}" IsVisible="{Binding IsLocation}"/>
+                            <Ellipse Fill="{StaticResource Surface}" StrokeThickness="2" Stroke="{StaticResource Bad}" IsVisible="{Binding IsScript}"/>
+                            <Path Classes="icon" Width="14" Height="14" Stroke="{StaticResource Cyan}" StrokeThickness="2.6" IsVisible="{Binding IsDownload}" Data="M12 3v12 M7 10l5 5 5-5 M4 21h16"/>
+                            <Path Classes="icon" Width="14" Height="14" Stroke="{StaticResource Blue}" StrokeThickness="2.4" IsVisible="{Binding IsLocation}" Data="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                            <Path Classes="icon" Width="14" Height="14" Stroke="{StaticResource Bad}" StrokeThickness="2.4" IsVisible="{Binding IsScript}" Data="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>
+                          </Panel>
+                          <StackPanel Grid.Column="1" Spacing="4">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Classes="label" Text="{Binding Label}" VerticalAlignment="Center"/>
+                              <Border Classes="sev high" IsVisible="{Binding HasTag}"><TextBlock Text="{Binding Tag}"/></Border>
+                            </StackPanel>
+                            <Border Classes="pathbox">
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Classes="mono" FontSize="12" Foreground="#D6E3F2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding CopyText}">
+                                  <Run Text="{Binding Text}"/><Run Text=" "/><Run Text="{Binding Url}" Foreground="{StaticResource Cyan}"/>
+                                </TextBlock>
+                                <Button Grid.Column="1" Classes="copy" Command="{Binding CopyCommand}" ToolTip.Tip="Copy path">
+                                  <Path Classes="icon" Data="M9 9h11v11H9z M5 15V5a2 2 0 0 1 2-2h10"/>
+                                </Button>
+                              </Grid>
+                            </Border>
+                            <ItemsControl ItemsSource="{Binding Facts}">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="14"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FactViewModel">
+                                  <TextBlock FontSize="11.5" Classes="muted">
+                                    <Run Text="{Binding Key}"/><Run Text=" "/><Run Text="{Binding Value}" FontWeight="SemiBold" Foreground="{Binding Bad, Converter={x:Static v:Brushes.BadWhenTrue}}"/>
+                                  </TextBlock>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Panel>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
+
+        <!-- B. no executor + needs explanation -->
+        <Grid RowDefinitions="Auto,*" RowSpacing="12" IsVisible="{Binding ShowNoExecutorPanel}">
+          <Border Classes="card" Padding="18,14,18,16">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
+                <Path Classes="icon" Stroke="{StaticResource Ok}" StrokeThickness="2.2" Data="M3 4h18v14H3z M7 9l3 3-3 3 M13 15h4"/>
+                <TextBlock Grid.Column="1" Classes="label bright" Text="EXECUTOR DETECTED" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Classes="muted" FontSize="11.5" Text="0 found" VerticalAlignment="Center"/>
+              </Grid>
+              <Border CornerRadius="12" BorderBrush="{StaticResource Line2}" BorderThickness="1" Padding="16">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource OkSoft}">
+                    <Path Classes="icon" Width="20" Height="20" Stroke="{StaticResource Ok}" StrokeThickness="2.6" Data="M5 12l5 5 9-10"/>
+                  </Border>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock FontSize="15" FontWeight="ExtraBold" Text="No executor or loader found"/>
+                    <TextBlock Classes="muted" FontSize="12" Text="No executor process, folder, script or run history on this PC."/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+          <Border Grid.Row="1" Classes="card" Padding="18,14,18,14">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="0,0,0,12">
+                <Path Classes="icon" Stroke="{StaticResource Warn}" StrokeThickness="2.2" Data="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 8v4 M12 16v.01"/>
+                <TextBlock Grid.Column="1" Classes="label bright" Text="NEEDS EXPLANATION" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Classes="muted" FontSize="11.5" Text="{Binding Review, StringFormat='{}{0} item(s)'}" VerticalAlignment="Center"/>
+              </Grid>
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding AllFindings}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="12"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FindingViewModel">
+                      <Border Classes="explain">
+                        <StackPanel Spacing="6">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="sev review" Classes.high="{Binding IsHigh}"><TextBlock Text="{Binding SeverityText}"/></Border>
+                            <TextBlock FontSize="13.5" FontWeight="Bold" Text="{Binding Title}" VerticalAlignment="Center"/>
+                          </StackPanel>
+                          <TextBlock Classes="mono" FontSize="11.5" Foreground="#B9C8DB" Text="{Binding Why}" TextWrapping="Wrap"/>
+                          <TextBlock Classes="muted" FontSize="11.5" Text="{Binding Hint}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
+
+        <!-- C. checks + report id -->
+        <Grid RowDefinitions="*,Auto" RowSpacing="12" IsVisible="{Binding ShowChecksPanel}">
+          <Border Classes="card" Padding="18,14,18,18">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="0,0,0,14">
+                <Path Classes="icon" Stroke="{StaticResource Ok}" StrokeThickness="2.2" Data="M9 11l3 3 8-8 M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                <TextBlock Grid.Column="1" Classes="label bright" Text="WHAT WAS CHECKED" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Classes="muted" FontSize="11.5" Text="{Binding ChecksSummary}" VerticalAlignment="Center"/>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding Checks}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="10" RowSpacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CheckTileViewModel">
+                    <Border Classes="tile">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <Border Width="34" Height="34" CornerRadius="10" VerticalAlignment="Center"
+                                Background="{Binding IsFlag, Converter={x:Static v:TileBrushes.IconBackground}}">
+                          <Path Classes="icon" Data="{Binding Icon, Converter={x:Static v:Brushes.Geometry}}" StrokeThickness="2.2"
+                                Stroke="{Binding IsFlag, Converter={x:Static v:TileBrushes.IconStroke}}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                          <TextBlock FontSize="13" FontWeight="Bold" Text="{Binding Title}"/>
+                          <TextBlock Classes="muted" FontSize="11.5" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10.5" FontWeight="ExtraBold" LetterSpacing="0.8" Text="{Binding StateText}"
+                                   Foreground="{Binding StateText, Converter={x:Static v:TileBrushes.State}}"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </DockPanel>
+          </Border>
+          <Border Grid.Row="1" Classes="card" Padding="18,16">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+              <Border Width="56" Height="56" CornerRadius="14" Background="{StaticResource CyanSoft}" BorderBrush="#4D22D8F0" BorderThickness="1">
+                <Path Classes="icon" Width="26" Height="26" Stroke="{StaticResource Cyan}" Data="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6 M8 13h8 M8 17h5"/>
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="REPORT ID · READ IT OUT TO THE ADMIN"/>
+                <TextBlock Classes="mono" FontSize="19" FontWeight="Bold" LetterSpacing="1.5" Foreground="{StaticResource Grad}" Text="{Binding ReportId}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis"><Run Text="Report saved to "/><Run Text="{Binding ReportFolder}" FontFamily="{StaticResource Mono}"/></TextBlock>
+              </StackPanel>
+              <Button Grid.Column="2" Classes="btn" Content="Copy ID" Command="{Binding CopyReportIdCommand}" VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+        </Grid>
+      </Panel>
+
+      <!-- ===================== right column ===================== -->
+      <DockPanel Grid.Column="1">
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="10" Margin="0,12,0,0">
+          <Button Classes="btn ghost" Content="Open folder" Command="{Binding OpenFolderCommand}"/>
+          <Button Grid.Column="1" Classes="btn" Content="Save report" Command="{Binding SaveReportCommand}"/>
+          <Button Grid.Column="2" Classes="btn primary" Command="{Binding Main.ScanAgainCommand}">
+            <Panel>
+              <TextBlock Text="Done" IsVisible="{Binding IsClean}" Foreground="{StaticResource Ink}" FontWeight="ExtraBold"/>
+              <TextBlock Text="Scan again" IsVisible="{Binding !IsClean}" Foreground="{StaticResource Ink}" FontWeight="ExtraBold"/>
+            </Panel>
+          </Button>
+          <Border Grid.Column="3" HorizontalAlignment="Right" IsVisible="{Binding HasToast}" Background="#E8F3FF" CornerRadius="8" Padding="10,7">
+            <TextBlock Text="{Binding Toast}" Foreground="#06101C" FontWeight="SemiBold" FontSize="11.5"/>
+          </Border>
+        </Grid>
+
+        <!-- console tertutup -->
+        <Button DockPanel.Dock="Bottom" Classes="plain" Margin="0,12,0,0" IsVisible="{Binding ConsoleCollapsed}" Command="{Binding ToggleConsoleCommand}">
+          <Border Background="{StaticResource ConsoleBg}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12" Padding="16,10">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <Path Classes="icon" Data="M4 17l6-5-6-5 M12 19h8"/>
+              <TextBlock Grid.Column="1" Classes="mono dim" FontSize="11.5" Text="{Binding Main.LastLogLine}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Show console" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Path Classes="icon" Width="10" Height="10" Stroke="{StaticResource Text}" StrokeThickness="3" Data="M6 15l6-6 6 6"/>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Button>
+
+        <!-- what happens next (NEEDS REVIEW / INCOMPLETE tanpa executor) -->
+        <Border DockPanel.Dock="Top" Classes="card" Padding="18,16" Margin="0,0,0,12" IsVisible="{Binding ShowNextSteps}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="label" Text="WHAT HAPPENS NEXT"/>
+            <TextBlock FontSize="14" FontWeight="ExtraBold" Text="Talk to the admin on your screen share"/>
+            <StackPanel Spacing="7" Margin="2,2,0,0">
+              <TextBlock FontSize="12.5" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap"><Run Text="1.  Keep this window open. The admin may ask to "/><Run Text="expand an item" FontWeight="Bold" Foreground="{StaticResource Text}"/><Run Text=" or "/><Run Text="open the console" FontWeight="Bold" Foreground="{StaticResource Text}"/><Run Text="."/></TextBlock>
+              <TextBlock FontSize="12.5" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap"><Run Text="2.  Explain each item, e.g. "/><Run Text="&quot;I use Bloxstrap for FPS&quot;" FontWeight="Bold" Foreground="{StaticResource Text}"/><Run Text="."/></TextBlock>
+              <TextBlock FontSize="12.5" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap"><Run Text="3.  The admin decides. "/><Run Text="REVIEW is not a ban" FontWeight="Bold" Foreground="{StaticResource Text}"/><Run Text=": most cases are normal apps."/></TextBlock>
+              <TextBlock FontSize="12.5" Foreground="{StaticResource TextSoft}" TextWrapping="Wrap"><Run Text="4.  If asked, close the app and press "/><Run Text="Scan again" FontWeight="Bold" Foreground="{StaticResource Text}"/><Run Text="."/></TextBlock>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Panel>
+          <!-- evidence -->
+          <Border Classes="card" IsVisible="{Binding ShowEvidenceList}">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="18,14,18,0">
+                <Path Classes="icon" Stroke="{StaticResource Text}" StrokeThickness="2.2" Data="M9 5h11 M9 12h11 M9 19h11 M4 5h.01 M4 12h.01 M4 19h.01"/>
+                <TextBlock Grid.Column="1" Classes="label bright" Text="EVIDENCE" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Classes="muted" FontSize="11.5" Text="Click a row for details" VerticalAlignment="Center"/>
+              </Grid>
+              <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="tab" Classes.on="{Binding IsFilterAll}" Content="{Binding FindingsAllText}" Command="{Binding SetFindingFilterCommand}" CommandParameter="all"/>
+                  <Button Classes="tab" Classes.on="{Binding HighOnly}" Content="{Binding FindingsHighText}" Command="{Binding SetFindingFilterCommand}" CommandParameter="high"/>
+                </StackPanel>
+              </Border>
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="8,6">
+                <ItemsControl ItemsSource="{Binding Findings}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FindingViewModel">
+                      <Border Classes="finding" Classes.open="{Binding IsExpanded}" Margin="0,0,0,2">
+                        <StackPanel>
+                          <Button Classes="plain" Command="{Binding ToggleCommand}">
+                            <StackPanel Spacing="3">
+                              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                <Border Classes="sev review" Classes.high="{Binding IsHigh}"><TextBlock Text="{Binding SeverityText}"/></Border>
+                                <TextBlock Grid.Column="1" FontSize="12.5" FontWeight="SemiBold" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <Path Grid.Column="2" Classes="icon" Width="10" Height="10" StrokeThickness="2.6" Data="{Binding IsExpanded, Converter={x:Static v:TileBrushes.Chevron}}"/>
+                              </Grid>
+                              <TextBlock Classes="muted" FontSize="11.5" Margin="62,0,0,0" Text="{Binding Why}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                          </Button>
+                          <StackPanel IsVisible="{Binding IsExpanded}" Margin="62,10,0,2" Spacing="10">
+                            <ItemsControl ItemsSource="{Binding Details}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DetailViewModel">
+                                  <Grid ColumnDefinitions="96,*" Margin="0,2">
+                                    <TextBlock Classes="dim" FontSize="11.5" Text="{Binding Key}"/>
+                                    <SelectableTextBlock Grid.Column="1" Classes="mono" FontSize="11.5" Foreground="#C9D6E6" Text="{Binding Value}" TextWrapping="Wrap"/>
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Classes="muted" FontSize="11" FontStyle="Italic" TextWrapping="Wrap" Text="{Binding CheckerNote, StringFormat='Checker note: {0}'}"/>
+                            <Border CornerRadius="8" Padding="10,8" Background="#12FFB321" BorderBrush="#33FFB321" BorderThickness="1">
+                              <TextBlock FontSize="11.5" Foreground="#E9C98A" TextWrapping="Wrap" Text="{Binding Hint}"/>
+                            </Border>
+                          </StackPanel>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+
+          <!-- console terbuka -->
+          <v:ConsolePanel DataContext="{Binding Main}" IsVisible="{Binding $parent[v:ResultView].((vm:ResultViewModel)DataContext).ConsoleExpanded}"
+                          HideCommand="{Binding $parent[v:ResultView].((vm:ResultViewModel)DataContext).ToggleConsoleCommand}"/>
+        </Panel>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

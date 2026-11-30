@@ -1,0 +1,203 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RobloxChecker.Gui.ViewModels"
+             x:Class="RobloxChecker.Gui.Views.StartView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <Grid ColumnDefinitions="460,*">
+    <!-- hero -->
+    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+          <GradientStop Offset="0" Color="#0B1322"/>
+          <GradientStop Offset="1" Color="#070C16"/>
+        </LinearGradientBrush>
+      </Border.Background>
+      <Panel>
+        <Border Background="{StaticResource HeroGlow}"/>
+        <Ellipse Width="440" Height="440" Stroke="#142F7BFF" StrokeThickness="1" Margin="0,0,0,40"/>
+        <Ellipse Width="370" Height="370" Stroke="#2E22D8F0" StrokeThickness="1" StrokeDashArray="4,4" Margin="0,0,0,40"/>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
+          <Image Source="avares://VDIDChecker/Assets/logo_vdid.png" Width="310" Height="310" RenderOptions.BitmapInterpolationMode="HighQuality">
+            <Image.Effect><DropShadowEffect Color="#22D8F0" BlurRadius="60" Opacity="0.35" OffsetX="0" OffsetY="18"/></Image.Effect>
+          </Image>
+          <TextBlock Text="ANTI-CHEAT PRE-MATCH CHECK" HorizontalAlignment="Center" FontSize="14" FontWeight="Bold" LetterSpacing="5" Foreground="{StaticResource Muted}"/>
+        </StackPanel>
+      </Panel>
+    </Border>
+
+    <!-- main -->
+    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="46,26,46,20" Spacing="13">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="label" Text="STEP 1 OF 3 · READY"/>
+          <TextBlock FontSize="30" FontWeight="Black" LetterSpacing="-0.8" LineHeight="35" TextWrapping="Wrap">
+            <Run Text="Prove your PC is "/><Run Text="clean" Foreground="{StaticResource Cyan}"/><LineBreak/><Run Text="before the match."/>
+          </TextBlock>
+        </StackPanel>
+        <TextBlock Classes="muted" FontSize="14.5" LineHeight="23" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left"
+                   Text="{Binding LeadText}"/>
+
+        <Grid ColumnDefinitions="*,14,*">
+          <Border Classes="card" Padding="16,14,16,14">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,2">
+                <Path Classes="icon" Stroke="{StaticResource Cyan}" StrokeThickness="2.2" Data="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M21 21l-4.3-4.3"/>
+                <TextBlock FontSize="13" FontWeight="Bold" Foreground="{StaticResource Cyan}" Text="What this checker looks at"/>
+              </StackPanel>
+              <ItemsControl>
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="5"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.Items>
+                  <x:String>Programs running next to Roblox</x:String>
+                  <x:String>Executor folders, loaders &amp; saved scripts</x:String>
+                  <x:String>Roblox install files &amp; loaded drivers</x:String>
+                  <x:String>Overlays &amp; memory access to Roblox</x:String>
+                  <x:String>Your Roblox account ID (shown on screen only)</x:String>
+                </ItemsControl.Items>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <Path Classes="icon" Width="13" Height="13" Stroke="{StaticResource Cyan}" StrokeThickness="2.5" Data="M9 6l6 6-6 6"/>
+                      <TextBlock FontSize="12.5" Foreground="#B9C8DB" Text="{Binding}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="card" Padding="16,14,16,14">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,2">
+                <Path Classes="icon" Stroke="{StaticResource Ok}" StrokeThickness="2.2" Data="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6z M9 12l2 2 4-4"/>
+                <TextBlock FontSize="13" FontWeight="Bold" Foreground="{StaticResource Ok}" Text="What it never does"/>
+              </StackPanel>
+              <ItemsControl>
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="5"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.Items>
+                  <x:String>Never uploads anything. The report stays on your PC</x:String>
+                  <x:String>No passwords, cookies, chats or browser history</x:String>
+                  <x:String>No screenshots, documents or personal files</x:String>
+                  <x:String>Doesn't delete, close or change anything</x:String>
+                </ItemsControl.Items>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                      <Path Classes="icon" Width="13" Height="13" Stroke="{StaticResource Ok}" StrokeThickness="2.5" Data="M5 12l5 5 9-10" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                      <TextBlock Grid.Column="1" FontSize="12.5" Foreground="#B9C8DB" Text="{Binding}" TextWrapping="Wrap"/>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- pre-checks -->
+        <Grid ColumnDefinitions="*,10,*">
+          <Border Classes="card" Padding="14,12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource OkSoft}" IsVisible="{Binding IsAdmin}">
+                <Path Classes="icon" Width="13" Height="13" Stroke="{StaticResource Ok}" StrokeThickness="3" Data="M5 12l5 5 9-10"/>
+              </Border>
+              <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource WarnSoft}" IsVisible="{Binding IsNotAdmin}">
+                <Path Classes="icon" Width="15" Height="15" Stroke="{StaticResource Warn}" StrokeThickness="2.4" Data="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 8v5 M12 16v.01"/>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock FontSize="12.5" Text="Administrator"/>
+                <TextBlock Classes="muted" FontSize="11.5" Text="{Binding AdminDetail}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="card" Padding="14,12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource OkSoft}" IsVisible="{Binding RobloxRunning}">
+                <Path Classes="icon" Width="13" Height="13" Stroke="{StaticResource Ok}" StrokeThickness="3" Data="M5 12l5 5 9-10"/>
+              </Border>
+              <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource WarnSoft}" IsVisible="{Binding RobloxNotRunning}">
+                <Path Classes="icon" Width="15" Height="15" Stroke="{StaticResource Warn}" StrokeThickness="2.4" Data="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 8v5 M12 16v.01"/>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock FontSize="12.5" Text="Roblox detected" IsVisible="{Binding RobloxRunning}"/>
+                <TextBlock FontSize="12.5" Text="Roblox not running" IsVisible="{Binding RobloxNotRunning}"/>
+                <TextBlock Classes="muted" FontSize="11.5" Text="{Binding RobloxDetail}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- scan mode -->
+        <StackPanel Spacing="8">
+          <TextBlock Classes="label" Text="SCAN MODE"/>
+          <ItemsControl ItemsSource="{Binding Modes}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" ColumnSpacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ScanModeOption">
+                <Button Classes="plain" Command="{Binding SelectCommand}" VerticalAlignment="Stretch">
+                  <Border Classes="mode" Classes.selected="{Binding IsSelected}" VerticalAlignment="Stretch">
+                    <StackPanel Spacing="6">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Panel Width="18" Height="18" VerticalAlignment="Center">
+                          <Ellipse Classes="radio"/>
+                          <Ellipse Classes="radiodot" Width="8" Height="8" IsVisible="{Binding IsSelected}"/>
+                        </Panel>
+                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="ExtraBold" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6" Margin="27,0,0,0">
+                        <Path Classes="icon" Width="12" Height="12" Data="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2"/>
+                        <TextBlock Grid.Column="1" Classes="mono" FontSize="11.5" Foreground="{StaticResource Cyan}" Text="{Binding Duration}" VerticalAlignment="Center"/>
+                        <Border Grid.Column="3" Classes="chip warn" IsVisible="{Binding IsQuick}" Padding="6,1"><TextBlock Text="{Binding Badge}" FontSize="9.5"/></Border>
+                        <Border Grid.Column="3" Classes="chip info" IsVisible="{Binding IsFull}" Padding="6,1"><TextBlock Text="{Binding Badge}" FontSize="9.5"/></Border>
+                        <Border Grid.Column="3" Classes="chip sim" IsVisible="{Binding IsLive}" Padding="6,1"><TextBlock Text="{Binding Badge}" FontSize="9.5"/></Border>
+                      </Grid>
+                      <TextBlock Classes="muted" FontSize="11.5" LineHeight="16" TextWrapping="Wrap" Margin="27,0,0,0" Text="{Binding Description}"/>
+                    </StackPanel>
+                  </Border>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <Border IsVisible="{Binding HasError}" Background="{StaticResource BadSoft}" BorderBrush="#59FF4D6D" BorderThickness="1" CornerRadius="10" Padding="12,9">
+          <TextBlock Text="{Binding Error}" Foreground="#FF9DB0" FontSize="12.5" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- CTA -->
+        <StackPanel Orientation="Horizontal" Spacing="18" Margin="0,4,0,0">
+          <Button Classes="scan" Command="{Binding StartCommand}">
+            <Button.Effect><DropShadowEffect Color="#22D8F0" BlurRadius="40" Opacity="0.45" OffsetX="0" OffsetY="12"/></Button.Effect>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Path Width="22" Height="22" Stretch="Uniform" Stroke="{StaticResource Ink}" StrokeThickness="2.6" StrokeLineCap="Round" StrokeJoin="Round"
+                    Data="M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M7 12h10"/>
+              <TextBlock Text="START SCAN" FontWeight="Black" FontSize="17" Foreground="{StaticResource Ink}" VerticalAlignment="Center" LetterSpacing="0.3"/>
+              <Border Background="#2E02121A" CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
+                <TextBlock Classes="mono" Text="Enter" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Ink}"/>
+              </Border>
+            </StackPanel>
+          </Button>
+          <CheckBox Classes="consent" IsChecked="{Binding Consent}" VerticalAlignment="Center" Content="I understand what is checked"/>
+        </StackPanel>
+
+        <!-- privacy details (expandable) -->
+        <Border Classes="card" Padding="16,12" IsVisible="{Binding IsPrivacyOpen}">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="label" Text="FULL SCOPE (FROM THE CHECKER)"/>
+            <ItemsControl ItemsSource="{Binding PrivacyLines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Classes="muted" FontSize="11.5" TextWrapping="Wrap" Text="{Binding StringFormat='• {0}'}" Margin="0,2"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="dim" FontSize="11.5" TextWrapping="Wrap" Text="All data stays local. No upload, no telemetry. The checker does not install Sysmon, drivers or services and does not disable antivirus or anti-cheat."/>
+          </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+          <TextBlock Classes="dim" FontSize="11.5" VerticalAlignment="Center" Text="Results are a signal for the admin, not an automatic ban."/>
+          <Button Grid.Column="1" Classes="link" Command="{Binding TogglePrivacyCommand}" Content="Full privacy details →"/>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

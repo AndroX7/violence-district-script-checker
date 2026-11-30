@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RobloxChecker.Gui.ViewModels"
+             xmlns:v="using:RobloxChecker.Gui.Views"
+             x:Class="RobloxChecker.Gui.Views.ConsolePanel"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <Border Background="{StaticResource ConsoleBg}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
+    <DockPanel>
+      <Border DockPanel.Dock="Top" Background="{StaticResource ConsoleBar}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="14,7">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+            <Path Classes="icon" Data="M4 17l6-5-6-5 M12 19h8"/>
+            <TextBlock Classes="muted" FontSize="12" Text="Console" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="14,0,0,0">
+            <Button Classes="tab" Classes.on="{Binding IsFilterAll}" Content="All" Command="{Binding SetLogFilterCommand}" CommandParameter="0"/>
+            <Button Classes="tab" Classes.on="{Binding IsFilterReview}" Content="Review +" Command="{Binding SetLogFilterCommand}" CommandParameter="1"/>
+            <Button Classes="tab" Classes.on="{Binding IsFilterHigh}" Content="High" Command="{Binding SetLogFilterCommand}" CommandParameter="2"/>
+          </StackPanel>
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <TextBlock Classes="dim mono" FontSize="11" Text="{Binding LogCountText}" VerticalAlignment="Center"/>
+            <StackPanel x:Name="LivePart" Orientation="Horizontal" Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Ellipse Classes="dot bad pulse"/>
+                <TextBlock Text="LIVE" Foreground="{StaticResource Bad}" FontWeight="Bold" FontSize="11" LetterSpacing="1" VerticalAlignment="Center"/>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="muted" FontSize="11.5" Text="Auto-scroll" VerticalAlignment="Center"/>
+                <ToggleSwitch Classes="small" IsChecked="{Binding AutoScroll}" Margin="0,-6,-8,-6"/>
+              </StackPanel>
+            </StackPanel>
+            <Button x:Name="HideButton" Classes="link" Foreground="{StaticResource Text}" IsVisible="False">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Hide" FontWeight="SemiBold"/>
+                <Path Classes="icon" Width="10" Height="10" Stroke="{StaticResource Text}" StrokeThickness="3" Data="M6 9l6 6 6-6"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <ListBox x:Name="Lines" Classes="log" ItemsSource="{Binding Log}" Padding="0,8">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:LogLineViewModel">
+            <Grid ColumnDefinitions="96,66,*">
+              <TextBlock Classes="mono" FontSize="12" Foreground="{StaticResource Dim}" Text="{Binding Time}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Classes="mono" FontSize="12" Text="{Binding Level}" Foreground="{Binding Level, Converter={x:Static v:LogBrushes.Level}}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="2" Classes="mono" FontSize="12" Text="{Binding Text}" TextTrimming="CharacterEllipsis"
+                         Foreground="{Binding Level, Converter={x:Static v:LogBrushes.Message}}" VerticalAlignment="Center" ToolTip.Tip="{Binding Text}"/>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </Border>
+</UserControl>

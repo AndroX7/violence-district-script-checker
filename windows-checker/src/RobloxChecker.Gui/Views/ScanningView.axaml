@@ -1,0 +1,168 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RobloxChecker.Gui.ViewModels"
+             xmlns:v="using:RobloxChecker.Gui.Views"
+             x:Class="RobloxChecker.Gui.Views.ScanningView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <Panel>
+    <Grid ColumnDefinitions="390,*" ColumnSpacing="18" Margin="20">
+      <!-- left: progress + stages -->
+      <Grid RowDefinitions="Auto,*" RowSpacing="16">
+        <Border Classes="card" Padding="22,16,22,22">
+          <StackPanel Spacing="12" HorizontalAlignment="Center">
+            <Border HorizontalAlignment="Center" Classes="chip info" IsVisible="{Binding IsTimedScan}">
+              <TextBlock Text="{Binding ScanKindText}" LetterSpacing="1"/>
+            </Border>
+            <Border HorizontalAlignment="Center" Classes="chip sim" IsVisible="{Binding IsLiveScan}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Classes="dot bad pulse" Width="6" Height="6"/>
+                <TextBlock Text="{Binding ScanKindText}" LetterSpacing="1"/>
+              </StackPanel>
+            </Border>
+            <Panel Width="210" Height="210">
+              <Ellipse Stroke="#16243A" StrokeThickness="10" Margin="5"/>
+              <Arc StartAngle="-90" SweepAngle="{Binding ProgressSweep}" StrokeThickness="10" StrokeLineCap="Round" Stroke="{StaticResource Grad}" Margin="5"
+                   IsVisible="{Binding RingStatic}">
+                <Arc.Effect><DropShadowEffect Color="#22D8F0" BlurRadius="14" Opacity="0.7" OffsetX="0" OffsetY="0"/></Arc.Effect>
+              </Arc>
+              <Arc Classes="spinslow" StartAngle="-90" SweepAngle="90" StrokeThickness="10" StrokeLineCap="Round" Stroke="{StaticResource Grad}" Margin="5"
+                   IsVisible="{Binding RingSpinning}"/>
+              <Ellipse Margin="22">
+                <Ellipse.Fill>
+                  <RadialGradientBrush>
+                    <GradientStop Offset="0" Color="#10213A"/>
+                    <GradientStop Offset="1" Color="#0A1220"/>
+                  </RadialGradientBrush>
+                </Ellipse.Fill>
+              </Ellipse>
+              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="0">
+                <Image Source="avares://VDIDChecker/Assets/logo_vdid.png" Width="70" Height="70" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                <TextBlock HorizontalAlignment="Center" FontSize="34" FontWeight="Black" LetterSpacing="-1">
+                  <Run Text="{Binding CenterMain}"/><Run Text="{Binding CenterSuffix}" FontSize="16" Foreground="{StaticResource Muted}" FontWeight="Bold"/>
+                </TextBlock>
+                <TextBlock HorizontalAlignment="Center" Classes="label" FontSize="9.5" Text="ELAPSED" IsVisible="{Binding IsLiveScan}" Margin="0,-2,0,0"/>
+              </StackPanel>
+            </Panel>
+            <TextBlock HorizontalAlignment="Center" FontSize="16" FontWeight="ExtraBold" Text="{Binding PhaseTitle}"/>
+            <TextBlock HorizontalAlignment="Center" Classes="muted" FontSize="12.5" Margin="0,-6,0,0" Text="{Binding RemainingText}"/>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Classes="card" Padding="16,14">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="label" Text="SCAN STAGES" Margin="8,4,8,8"/>
+            <ItemsControl ItemsSource="{Binding Stages}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StageViewModel">
+                  <Border Padding="8" CornerRadius="9" BorderThickness="1"
+                          Background="{Binding IsRunning, Converter={x:Static v:Brushes.RunningBackground}}"
+                          BorderBrush="{Binding IsRunning, Converter={x:Static v:Brushes.RunningBorder}}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                      <Panel Width="22" Height="22">
+                        <Border IsVisible="{Binding IsDone}" CornerRadius="11" Background="{StaticResource OkSoft}">
+                          <Path Classes="icon" Width="11" Height="11" Stroke="{StaticResource Ok}" StrokeThickness="3.5" Data="M5 12l5 5 9-10"/>
+                        </Border>
+                        <Panel IsVisible="{Binding IsRunning}">
+                          <Ellipse Stroke="#4022D8F0" StrokeThickness="2.5"/>
+                          <Arc Classes="spin" StartAngle="0" SweepAngle="90" Stroke="{StaticResource Cyan}" StrokeThickness="2.5" StrokeLineCap="Round"/>
+                        </Panel>
+                        <Ellipse IsVisible="{Binding IsWaiting}" Stroke="{StaticResource Line2}" StrokeThickness="1.5" StrokeDashArray="2,2"/>
+                      </Panel>
+                      <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="13" Text="{Binding Title}"
+                                 FontWeight="{Binding IsRunning, Converter={x:Static v:Brushes.BoldWhenTrue}}"
+                                 Foreground="{Binding IsWaiting, Converter={x:Static v:Brushes.DimWhenTrue}}"/>
+                      <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="mono" FontSize="11" Text="{Binding Meta}"
+                                 Foreground="{Binding MetaWarn, Converter={x:Static v:Brushes.WarnWhenTrue}}"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <!-- right: counters + HIGH banner + console -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto">
+        <UniformGrid Columns="4" ColumnSpacing="12" Margin="0,0,0,14">
+          <Border Classes="card" Padding="16,14">
+            <StackPanel><TextBlock Classes="label" Text="EVENTS"/><TextBlock FontSize="24" FontWeight="ExtraBold" Margin="0,4,0,0" Text="{Binding Events}"/></StackPanel>
+          </Border>
+          <Border Classes="card" Padding="16,14">
+            <StackPanel><TextBlock Classes="label" Text="INFO"/><TextBlock FontSize="24" FontWeight="ExtraBold" Margin="0,4,0,0" Foreground="{StaticResource Cyan}" Text="{Binding InfoCount}"/></StackPanel>
+          </Border>
+          <Border Classes="card" Padding="16,14">
+            <StackPanel><TextBlock Classes="label" Text="REVIEW"/><TextBlock FontSize="24" FontWeight="ExtraBold" Margin="0,4,0,0" Foreground="{StaticResource Warn}" Text="{Binding ReviewCount}"/></StackPanel>
+          </Border>
+          <Border Classes="card" Padding="16,14">
+            <StackPanel><TextBlock Classes="label" Text="HIGH"/><TextBlock FontSize="24" FontWeight="ExtraBold" Margin="0,4,0,0" Foreground="{StaticResource Bad}" Text="{Binding HighCount}"/></StackPanel>
+          </Border>
+        </UniformGrid>
+
+        <!-- temuan HIGH muncul di tengah sesi -->
+        <Border Grid.Row="1" IsVisible="{Binding HasLatestHigh}" Margin="0,0,0,14" CornerRadius="12" Padding="14,10" BorderThickness="1" BorderBrush="#8CFF4D6D">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+              <GradientStop Offset="0" Color="#33FF4D6D"/><GradientStop Offset="1" Color="#0FFF4D6D"/>
+            </LinearGradientBrush>
+          </Border.Background>
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource Bad}">
+              <Path Classes="icon" Width="16" Height="16" Stroke="#0A0F18" StrokeThickness="2.6" Data="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6z M12 8v5 M12 16.5v.01"/>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock FontSize="12.5" FontWeight="ExtraBold" Foreground="#FF8AA0" Text="HIGH finding detected · the admin will see this in the result"/>
+              <TextBlock Classes="mono" FontSize="11.5" Foreground="#FFC2CD" Text="{Binding LatestHigh}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <Button Grid.Column="2" Classes="copy" Command="{Binding DismissHighCommand}" ToolTip.Tip="Hide" VerticalAlignment="Center">
+              <Path Classes="icon" Width="12" Height="12" Stroke="#FF8AA0" Data="M6 6l12 12 M18 6L6 18"/>
+            </Button>
+          </Grid>
+        </Border>
+
+        <v:ConsolePanel Grid.Row="2" IsLive="True"/>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,14,0,0">
+          <Button Classes="btn ghost" Content="Copy log" Command="{Binding CopyLogCommand}"/>
+          <Button Classes="btn danger" Command="{Binding StopCommand}">
+            <Panel>
+              <TextBlock Text="Stop scan" IsVisible="{Binding IsTimedScan}" Foreground="#FF8AA0" FontWeight="SemiBold"/>
+              <TextBlock Text="Stop monitoring" IsVisible="{Binding IsLiveScan}" Foreground="#FF8AA0" FontWeight="SemiBold"/>
+            </Panel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+
+    <!-- konfirmasi Stop -->
+    <Panel IsVisible="{Binding IsStopConfirmOpen}">
+      <Border Background="#B305080F"/>
+      <Border Classes="card" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,22" BorderBrush="#73FF4D6D">
+        <Border.Effect><DropShadowEffect Color="#000000" BlurRadius="60" Opacity="0.6" OffsetX="0" OffsetY="20"/></Border.Effect>
+        <StackPanel Spacing="14">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Border Width="40" Height="40" CornerRadius="11" Background="{StaticResource BadSoft}" BorderBrush="#59FF4D6D" BorderThickness="1">
+              <Path Classes="icon" Width="18" Height="18" Stroke="{StaticResource Bad}" StrokeThickness="2.4" Data="M6 6h12v12H6z"/>
+            </Border>
+            <TextBlock FontSize="18" FontWeight="ExtraBold" Text="{Binding StopConfirmTitle}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock FontSize="13" Foreground="{StaticResource TextSoft}" LineHeight="20" TextWrapping="Wrap" Text="{Binding StopConfirmBody}"/>
+          <Border CornerRadius="9" Padding="12,9" Background="#73060A12" BorderBrush="{StaticResource Line}" BorderThickness="1">
+            <TextBlock Classes="muted" FontSize="12">
+              <Run Text="So far: "/><Run Text="{Binding Events}" Foreground="{StaticResource Text}"/><Run Text=" events · "/><Run Text="{Binding HighCount}" Foreground="{StaticResource Bad}"/><Run Text=" high · "/><Run Text="{Binding ReviewCount}" Foreground="{StaticResource Warn}"/><Run Text=" review"/>
+            </TextBlock>
+          </Border>
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,4,0,0">
+            <Button Classes="btn" Content="Keep scanning" Command="{Binding CancelStopCommand}"/>
+            <Button Classes="btn stopnow" Command="{Binding ConfirmStopCommand}">
+              <TextBlock Text="{Binding StopConfirmAction}" FontWeight="ExtraBold" Foreground="White"/>
+            </Button>
+          </StackPanel>
+          <TextBlock Classes="dim" FontSize="11" HorizontalAlignment="Right" Text="Esc to cancel"/>
+        </StackPanel>
+      </Border>
+    </Panel>
+  </Panel>
+</UserControl>

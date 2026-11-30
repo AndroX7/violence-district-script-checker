@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    GUI (Avalonia) untuk checker. Satu exe: tanpa argumen membuka GUI, dengan argumen menjalankan CLI yang sama persis.
+    Kode CLI (Program, Windows/, Native/, Simulation/) TIDAK disalin atau diubah: file sumbernya di-link dari
+    src/RobloxChecker supaya logika deteksi dan platform identik dengan RobloxChecker.exe.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>VDIDChecker</AssemblyName>
+    <RootNamespace>RobloxChecker.Gui</RootNamespace>
+    <Version>0.5.0-rc.1</Version>
+    <StartupObject>RobloxChecker.Gui.EntryPoint</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Kode CLI yang di-link memakai refleksi untuk method private Program; jangan di-trim. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <NoWarn>$(NoWarn);CA1515;CA1001;CA2213;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RobloxChecker.Core\RobloxChecker.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Sumber CLI yang di-link apa adanya (tidak ada perubahan pada file aslinya). -->
+  <ItemGroup>
+    <Compile Include="..\RobloxChecker\Program.cs" Link="Cli\Program.cs" />
+    <Compile Include="..\RobloxChecker\Native\**\*.cs" Link="Cli\Native\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\RobloxChecker\Windows\**\*.cs" Link="Cli\Windows\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\RobloxChecker\Simulation\**\*.cs" Link="Cli\Simulation\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Config bawaan ikut di dalam exe (portable). File di samping exe tetap diutamakan bila ada. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\config\checker.config.json" Link="Embedded\checker.config.json" LogicalName="checker.config.json" />
+    <EmbeddedResource Include="..\..\config\indicators.json" Link="Embedded\indicators.json" LogicalName="indicators.json" />
+    <AvaloniaResource Include="..\..\..\asset\logo_vdid.png" Link="Assets\logo_vdid.png" />
+    <AvaloniaResource Include="Assets\app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RobloxChecker.Gui.Tests" />
+  </ItemGroup>
+</Project>

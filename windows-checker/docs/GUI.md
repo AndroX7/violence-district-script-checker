@@ -1,0 +1,92 @@
+# VDID Checker (GUI)
+
+`VDIDChecker.exe` adalah tampilan GUI untuk checker yang sama dengan `RobloxChecker.exe`. Pemain menjalankannya sambil
+share screen ke admin turnamen. Hasil akhirnya langsung tampil di layar: **verdict**, **nama executor**, dan **jejak
+loader** (asal download → lokasi file → URL yang di-load script), tanpa perlu membuka file `.txt`.
+
+Desain layar ada di [`asset/ui-0*.png`](../../asset).
+
+## Satu exe, dua mode
+
+| Cara jalan | Hasil |
+|---|---|
+| Double-click `VDIDChecker.exe` | GUI. Windows meminta izin Administrator (UAC). |
+| `VDIDChecker.exe --mode enhanced --duration 5m --yes` (dengan argumen apa pun) | CLI yang **identik** dengan `RobloxChecker.exe`: opsi, output console, laporan, dan exit code sama. |
+
+Karena exe bertipe GUI, saat dipakai dari `cmd` prompt bisa muncul lagi sebelum output selesai. Untuk menunggu dan
+membaca exit code: `start /wait VDIDChecker.exe --yes --duration 5m` lalu `echo %errorlevel%`. Pakai `--yes` supaya
+tidak menunggu Enter.
+
+## Mode scan
+
+Ketiga mode memakai sesi Core yang sama (mode Enhanced). Yang berbeda hanya durasinya.
+
+| Mode | Durasi | Untuk | Catatan |
+|---|---|---|---|
+| **Quick Scan** | ±1 menit | Cek cepat sebelum match | Cakupan terbatas: injector yang baru jalan belakangan, dan scan handle rapat (sampai 2 menit setelah Roblox mulai), bisa terlewat. Hasilnya diberi label **QUICK SCAN · limited coverage**. |
+| **Full Scan** (default) | ±3 menit | Sebelum setiap match | Direkomendasikan. |
+| **Live Monitoring** | Sampai di-Stop | Selama match berlangsung | Sama dengan CLI tanpa `--duration`. Ring menampilkan waktu berjalan. Temuan HIGH yang muncul di tengah sesi langsung tampil sebagai banner merah. |
+
+**Stop selalu lewat konfirmasi.** Pemain bebas berhenti kapan saja, tapi tombol Stop (dan menutup jendela saat scan
+berjalan) membuka dialog konfirmasi ("Keep scanning" / "Stop & build result", Esc = batal). Setelah dikonfirmasi,
+sesi dihentikan dengan tertib (ringkasan laporan tetap tertulis). Kalau Quick/Full dihentikan sebelum waktunya, hasil
+diberi label **STOPPED EARLY** dan laporan mencatat `USER_STOP`.
+
+## Alur GUI
+
+1. **Start**: daftar apa yang diperiksa dan apa yang tidak pernah dilakukan, status Administrator dan Roblox,
+   **pilihan mode scan**, centang persetujuan, lalu **START SCAN** (atau Enter).
+2. **Scanning**: ring progres (Quick/Full) atau timer berjalan (Live), tahap scan, hitungan INFO/REVIEW/HIGH, banner
+   temuan HIGH, dan **console live** yang isinya sama dengan laporan (filter All / Review+ / High, auto-scroll,
+   Copy log, Stop).
+3. **Result**:
+   - **SUSPECT**: ada temuan HIGH. Menampilkan kartu executor (status running, PID, sinyal D/E/A/B/U/C, tingkat
+     keyakinan), **loader trail**, dan daftar bukti yang bisa dibuka.
+   - **NEEDS REVIEW**: hanya temuan REVIEW. Menampilkan item yang perlu dijelaskan pemain ke admin.
+   - **CLEAN**: 8 kotak pemeriksaan PASS dan Report ID.
+   - **INCOMPLETE**: sebagian pemeriksaan tidak bisa jalan dan tidak ada temuan.
+
+Strip sesi di bawah title bar (nama PC, ID akun Roblox, jam live) membantu admin memastikan share screen itu live dan
+memang PC yang dipakai bermain.
+
+## Yang tidak berubah
+
+- **Logika deteksi tidak diubah.** Proyek GUI me-*link* file sumber CLI (`Program.cs`, `Windows/`, `Native/`,
+  `Simulation/`) apa adanya, dan memanggil method private `Program` lewat refleksi (`CliBridge`). Severity, korelasi,
+  dan kesimpulan tetap dari Core.
+- **Data hasil berasal dari laporan `.txt`** yang ditulis checker (`ReportParser` → `ResultBuilder`). GUI hanya
+  mengelompokkan dan memberi teks tampilan.
+- Laporan `.txt` dan folder `_scripts` tetap dibuat di Desktop, seperti CLI.
+
+## Perbedaan yang disengaja dibanding CLI
+
+| Hal | GUI | Alasan |
+|---|---|---|
+| Elevasi | `requireAdministrator` | Keputusan turnamen: cakupan penuh (log Sysmon/Security, handle proses elevated). CLI tetap `asInvoker`. |
+| Config | Selalu memakai `checker.config.json` dan `indicators.json` **bawaan exe**. File di samping exe diabaikan (dicatat sebagai `CONFIG_WARNING`). | Pemain mengendalikan PC-nya; file config tidak boleh bisa mematikan pemeriksaan (mis. `ExecutorSignals=false`). Salinan bawaan diekstrak ulang ke folder Temp unik per proses. |
+| Batas resource | Soft/hard limit memori dan batas CPU ditambah sebesar overhead GUI yang terukur saat scan mulai (dicatat sebagai `CONFIG_WARNING`). | ResourceMonitor mengukur seluruh proses. Tanpa penyesuaian, memori Avalonia/Skia bisa membuat checker menunda pemeriksaan atau **menghentikan sesi** (hard limit). |
+| Nama executor | Diambil dari nama folder/file (mis. `%LOCALAPPDATA%\Solara` → "Solara"). | Core sengaja tidak memakai nama executor sebagai bukti; di GUI ini hanya label tampilan. |
+| ID akun Roblox | Dibaca dari log lokal Roblox, hanya ditampilkan di layar. | Tidak ditulis ke laporan dan tidak dikirim ke mana pun. Best effort; kalau format log berubah tampil "not detected". |
+| Teks | Bahasa Inggris. Catatan interpretasi asli checker (bahasa Indonesia) tetap ditampilkan di detail bukti. | |
+
+## Build
+
+```bash
+cd windows-checker
+dotnet test tests/RobloxChecker.Gui.Tests       # termasuk scan simulasi end-to-end + render screenshot headless
+./build-gui-release.sh                          # dist/VDIDChecker-<versi>-win-x64/VDIDChecker.exe (±47 MB)
+```
+
+Di macOS/Linux GUI berjalan dengan data simulasi (berlabel **SIMULATION**), sama seperti CLI `--simulate`. Screenshot
+hasil test ada di `tests/RobloxChecker.Gui.Tests/bin/<config>/net10.0/screens/`.
+
+## Belum diuji di Windows
+
+Build dan test dijalankan di macOS (simulasi). Yang wajib dicek di Windows asli sebelum dipakai turnamen:
+- prompt UAC dan badge Administrator,
+- scan sungguhan (mode Enhanced, dengan dan tanpa Sysmon),
+- mode CLI lewat `AttachConsole`,
+- skala DPI 125%/150%,
+- ekstraksi library native single-file di folder Temp,
+- tombol caption Windows (minimize/maximize/close) di atas title bar kustom,
+- ID akun Roblox dari log lokal.

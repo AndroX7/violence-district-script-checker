@@ -1,0 +1,58 @@
+# Checklist tes VDID Checker di Windows
+
+Jalankan di PC Windows 10/11 64-bit dengan Roblox terpasang. Centang tiap poin. Kalau ada yang gagal, catat nomor
+poin, screenshot, dan file laporan `Roblox_Check_Report_*.txt` dari Desktop.
+
+## 0. Persiapan
+- [ ] Ekstrak zip, cek hash: `certutil -hashfile VDIDChecker.exe SHA256` sama dengan isi `SHA256SUMS.txt`.
+- [ ] Buka Roblox dan masuk ke Violence District (atau game apa saja).
+
+## 1. Membuka aplikasi
+- [ ] Double-click `VDIDChecker.exe` → muncul prompt **UAC** → Yes.
+- [ ] (Kalau SmartScreen muncul: More info → Run anyway. Catat kalau antivirus memblokir.)
+- [ ] Jendela terbuka. Badge **Administrator** hijau di title bar. **Tidak ada** badge SIMULATION.
+- [ ] Tombol minimize/maximize/close Windows tampil di kanan atas dan berfungsi. Jendela bisa digeser dari title bar.
+- [ ] Strip sesi: nama PC benar, jam berjalan tiap detik, "Roblox is running".
+- [ ] Roblox account: tampil ID (atau "not detected"; catat yang mana).
+- [ ] Tampilan rapi di skala DPI 100% dan 125%/150% (Settings → Display → Scale).
+
+## 2. Layar Start
+- [ ] Kartu "Roblox detected" menunjukkan PID.
+- [ ] START SCAN tidak aktif sebelum checkbox persetujuan dicentang.
+- [ ] Memilih Quick / Full / Live mengubah kartu yang terpilih dan teks di bawah judul.
+- [ ] "Full privacy details →" membuka daftar cakupan.
+
+## 3. Full Scan (±3 menit)
+- [ ] Ring progres naik, tahap scan berganti, console berisi baris live, angka INFO/REVIEW/HIGH bertambah.
+- [ ] Filter console All / Review+ / High dan Copy log bekerja.
+- [ ] Setelah selesai: layar hasil muncul (di PC bersih seharusnya **CLEAN** atau **NEEDS REVIEW**).
+- [ ] Open folder membuka Explorer dengan file laporan terpilih. Save report menyimpan salinan.
+- [ ] File `Roblox_Check_Report_*.txt` ada di Desktop.
+
+## 4. Konfirmasi Stop
+- [ ] Mulai Full Scan, tekan **Stop scan** → dialog muncul. **Keep scanning** → scan tetap jalan.
+- [ ] Tekan Esc saat dialog terbuka → dialog tertutup, scan tetap jalan.
+- [ ] Stop → **Stop & build result** → hasil muncul dengan label **STOPPED EARLY**.
+- [ ] Mulai scan lagi, klik tombol close (X) jendela → dialog "Close and stop the scan?" → Stop & close → jendela
+      tertutup, laporan di Desktop punya bagian ringkasan di akhir.
+
+## 5. Quick Scan dan Live Monitoring
+- [ ] Quick Scan selesai sendiri ±1 menit, hasil berlabel **QUICK SCAN · limited coverage**.
+- [ ] Live Monitoring: ring berputar dengan timer berjalan, tidak berhenti sendiri. Biarkan ≥5 menit sambil main.
+- [ ] Stop monitoring → konfirmasi → hasil muncul, Mode `Live · Enhanced`.
+
+## 6. Mode CLI dari exe yang sama
+Buka Command Prompt **as Administrator** di folder exe:
+- [ ] `VDIDChecker.exe --version` → tampil versi.
+- [ ] `start /wait VDIDChecker.exe --yes --duration 30s` lalu `echo %errorlevel%` → 0, 10, atau 11.
+- [ ] `VDIDChecker.exe --bogus` lalu `echo %errorlevel%` → 64.
+
+## 7. Uji dengan executor (PC uji khusus, bukan PC pribadi)
+- [ ] Jalankan executor yang dipakai pemain (mis. folder dengan `autoexec` + `workspace`) lalu Full Scan → hasil
+      **SUSPECT** atau **NEEDS REVIEW**, nama executor tampil, loader trail berisi lokasi file (dan asal download/URL
+      script kalau ada).
+- [ ] Live Monitoring, lalu buka executor di tengah sesi → banner merah HIGH muncul (kalau terdeteksi HIGH).
+- [ ] Program normal (Discord overlay, OBS, Bloxstrap) → tidak menghasilkan SUSPECT.
+
+## Kirim balik
+Daftar poin yang gagal + screenshot + file laporan `.txt` (dan folder `_scripts` kalau ada).
