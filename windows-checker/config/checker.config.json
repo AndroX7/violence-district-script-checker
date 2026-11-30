@@ -29,10 +29,12 @@
   "ExecutorScriptMaxKiB": 512,
   "ExecutorScriptVaultMaxMiB": 64,
   // Deteksi umum lintas loader (lihat docs/RULES.md): overlay di atas Roblox, scan handle rapat setelah Roblox mulai,
-  // folder Roblox/folder executor/driver/Code Integrity/named pipe, dan jejak eksekusi Windows (difilter ketat).
+  // folder Roblox/folder executor/driver/Code Integrity/Secure Boot/named pipe, jejak eksekusi Windows (difilter ketat,
+  // termasuk Prefetch), dan log client Roblox (hanya baris yang menyebut fungsi khusus executor).
   "OverlayCheck": true,
   "FastTickSeconds": 2,
   "HandleBurstSeconds": 120,
   "EnvironmentChecks": true,
-  "ExecutionHistory": true
+  "ExecutionHistory": true,
+  "RobloxLogCheck": true
 }

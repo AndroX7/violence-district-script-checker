@@ -60,6 +60,8 @@ public sealed class CheckerConfig
     public bool EnvironmentChecks { get; set; } = true;
     /// <summary>Jejak eksekusi Windows (UserAssist, BAM, Compatibility Assistant), difilter ketat (lihat docs/RULES.md).</summary>
     public bool ExecutionHistory { get; set; } = true;
+    /// <summary>Log client Roblox dicari nama fungsi khusus executor (getgenv, hookfunction, loadstring(game:HttpGet)...).</summary>
+    public bool RobloxLogCheck { get; set; } = true;
 
     public List<string> RobloxProcessNames { get; set; } =
         ["RobloxPlayerBeta.exe", "RobloxStudioBeta.exe", "RobloxPlayerLauncher.exe", "RobloxCrashHandler.exe", "Windows10Universal.exe"];

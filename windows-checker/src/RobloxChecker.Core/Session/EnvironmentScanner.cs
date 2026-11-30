@@ -284,6 +284,32 @@ public sealed class EnvironmentScanner
         Publish(CodeIntegrityObservation(now, r.Value));
     }
 
+    /// <summary>Status Secure Boot hanya sebagai konteks (INFO); tanpa Secure Boot, bootkit/driver cheat lebih mudah dimuat.</summary>
+    public void CheckSecureBoot(DateTimeOffset now)
+    {
+        if (_drivers is null) return;
+        var r = _drivers.SecureBootState();
+        if (r.Status is not (ProbeStatus.Ok or ProbeStatus.NotFound))
+        {
+            Unavailable(now, "secure_boot", r.Detail, r.Api, r.ErrorCode);
+            return;
+        }
+        Publish(SecureBootObservation(now, r.Status == ProbeStatus.Ok ? r.Value : null));
+    }
+
+    public static Observation SecureBootObservation(DateTimeOffset now, uint? state)
+    {
+        var o = new Observation { EventType = EventTypes.SecureBootStatus, Source = Source, EventTime = now, Category = EventCategory.Observation };
+        o.With("secure_boot", state switch { null => "unsupported", 0 => "off", _ => "on" })
+         .With("note", state switch
+         {
+             null => "firmware BIOS legacy / Secure Boot tidak tersedia; umum di PC lama",
+             0 => "Secure Boot mati; umum di PC rakitan/dual-boot, tapi juga memudahkan driver/bootkit cheat",
+             _ => null,
+         });
+        return o;
+    }
+
     public static Observation CodeIntegrityObservation(DateTimeOffset now, uint options)
     {
         var concerns = new List<string>(3);

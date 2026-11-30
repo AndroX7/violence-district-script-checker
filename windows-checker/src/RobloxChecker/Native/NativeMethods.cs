@@ -222,6 +222,11 @@ internal static class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassNameW(IntPtr hWnd, [Out] char[] lpClassName, int nMaxCount);
 
+    // WDA_NONE 0, WDA_MONITOR 0x1, WDA_EXCLUDEFROMCAPTURE 0x11 (jendela tidak ikut screenshot/share screen)
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetWindowDisplayAffinity(IntPtr hWnd, out uint pdwAffinity);
+
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
 
@@ -265,6 +270,21 @@ internal static class NativeMethods
     // ---- Path perangkat → huruf drive (BAM menyimpan \Device\HarddiskVolumeN\...) ----
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern uint QueryDosDeviceW(string lpDeviceName, [Out] char[] lpTargetPath, uint ucchMax);
+
+    // ---- Prefetch: nomor seri volume (path \VOLUME{..-serial}\) dan dekompresi Xpress Huffman (.pf Windows 10+) ----
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetVolumeInformationW(string lpRootPathName, IntPtr lpVolumeNameBuffer, uint nVolumeNameSize,
+        out uint lpVolumeSerialNumber, IntPtr lpMaximumComponentLength, IntPtr lpFileSystemFlags, IntPtr lpFileSystemNameBuffer, uint nFileSystemNameSize);
+
+    public const ushort COMPRESSION_FORMAT_XPRESS_HUFF = 4;
+
+    [DllImport("ntdll.dll")]
+    public static extern int RtlGetCompressionWorkSpaceSize(ushort compressionFormatAndEngine, out uint compressBufferWorkSpaceSize, out uint compressFragmentWorkSpaceSize);
+
+    [DllImport("ntdll.dll")]
+    public static extern int RtlDecompressBufferEx(ushort compressionFormat, byte[] uncompressedBuffer, uint uncompressedBufferSize,
+        byte[] compressedBuffer, uint compressedBufferSize, out uint finalUncompressedSize, byte[] workSpace);
 
     // ---- Known folder (UserAssist menyimpan path relatif ke GUID known folder) ----
     [DllImport("shell32.dll")]

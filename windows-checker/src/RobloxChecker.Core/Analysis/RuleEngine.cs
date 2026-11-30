@@ -160,6 +160,15 @@ public sealed class RuleEngine
                         "memori Roblox dengan cara ini; alat monitoring juga bisa. Tinjau path & hash pelaku.");
 
             case EventTypes.OverlayOverRoblox:
+                if (o.Get("capture_hidden") == "yes")
+                    return SignedValid(o.Get("signature"))
+                        ? new Verdict(Severity.Review,
+                            "Jendela dari proses bertanda tangan valid di atas Roblox disembunyikan dari screenshot/share screen " +
+                            $"({o.Get("display_affinity")}). Pemain melihatnya, admin tidak. Beberapa aplikasi privasi/DRM melakukannya; tinjau penanda tangan.")
+                        : new Verdict(Severity.Review,
+                            "Jendela di atas Roblox dari proses tanpa tanda tangan valid DISEMBUNYIKAN dari screenshot/share screen " +
+                            $"({o.Get("display_affinity")}): pemain melihatnya, admin yang menonton share screen tidak. ESP/menu cheat external " +
+                            "memakai ini untuk lolos dari rekaman; overlay biasa (crosshair, FPS counter) tidak perlu menyembunyikan diri. Isi layar tidak diambil.");
                 return SignedValid(o.Get("signature"))
                     ? new Verdict(Severity.Info,
                         "Overlay dari proses bertanda tangan valid di atas jendela Roblox (umum: Discord, NVIDIA, Steam, OBS, Medal, Xbox Game Bar).")
@@ -197,6 +206,17 @@ public sealed class RuleEngine
                     ? new Verdict(Severity.Review,
                         $"Konfigurasi keamanan kernel melemah: {concern}. Ini memudahkan pemuatan driver cheat; developer driver juga sering memakainya.")
                     : new Verdict(Severity.Info, "Status Code Integrity Windows normal.");
+
+            case EventTypes.RobloxLogExecutorTrace:
+                return new Verdict(Severity.Review,
+                    $"Log Roblox berisi output/error script yang menyebut fungsi khusus executor ({o.Get("apis")}). Fungsi ini tidak tersedia untuk " +
+                    "script game biasa, jadi biasanya berarti script dijalankan lewat executor di akun/PC ini. Script anti-exploit game " +
+                    "yang mencetak nama fungsi juga bisa memicunya; lihat excerpt dan waktunya.");
+
+            case EventTypes.SecureBootStatus:
+                return new Verdict(Severity.Info, o.Get("secure_boot") == "on"
+                    ? "Secure Boot aktif."
+                    : "Secure Boot tidak aktif. Ini konteks, bukan temuan: banyak PC normal begini; dibaca bersama status Code Integrity dan driver.");
 
             case EventTypes.HistoricalExecution:
                 return o.Get("level") == "review"

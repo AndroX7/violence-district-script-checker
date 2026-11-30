@@ -63,6 +63,23 @@ internal sealed class WinDriverSource : IDriverSource
         }
     }
 
+    /// <summary>HKLM\...\SecureBoot\State\UEFISecureBootEnabled (dibaca tanpa admin). Key tidak ada = BIOS legacy / tanpa Secure Boot.</summary>
+    public ProbeResult<uint> SecureBootState()
+    {
+        const string key = @"SYSTEM\CurrentControlSet\Control\SecureBoot\State";
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(key);
+            return k?.GetValue("UEFISecureBootEnabled") is int v
+                ? ProbeResult<uint>.Ok((uint)v)
+                : ProbeResult<uint>.Fail(ProbeStatus.NotFound, "nilai UEFISecureBootEnabled tidak ada (firmware BIOS legacy atau tanpa Secure Boot)", @"RegQueryValueEx HKLM\" + key);
+        }
+        catch (Exception e) when (e is SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return ProbeResult<uint>.Fail(ProbeStatus.AccessDenied, e.Message, @"RegOpenKeyEx HKLM\" + key);
+        }
+    }
+
     public ProbeResult<uint> CodeIntegrityOptions()
     {
         const string api = "NtQuerySystemInformation(SystemCodeIntegrityInformation)";

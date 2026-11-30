@@ -203,6 +203,7 @@ internal static class Program
             ExecutionHistorySource = new WinExecutionHistorySource(),
             PipeSource = new WinPipeSource(),
             UserFolderRoots = UserFolderRoots(),
+            RobloxLogDirectories = [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Roblox", "logs")],
             SelfImage = Environment.ProcessPath,
             InstallDirectories = dirs,
             VersionRoots = roots,

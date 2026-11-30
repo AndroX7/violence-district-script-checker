@@ -64,9 +64,16 @@ public interface IHandleSource
     ProbeResult<HandleScanResult> FindProcessHandles(IReadOnlyCollection<int> targetPids, uint accessMask);
 }
 
-/// <summary>Jendela top-level. Judul jendela sengaja tidak diambil (privasi); hanya nama class.</summary>
-public sealed record WindowInfo(int Pid, string ClassName, uint Style, uint ExStyle, int Left, int Top, int Right, int Bottom, bool Visible)
+/// <summary>
+/// Jendela top-level. Judul jendela sengaja tidak diambil (privasi); hanya nama class.
+/// DisplayAffinity = GetWindowDisplayAffinity (0 = normal, 0x1 WDA_MONITOR, 0x11 WDA_EXCLUDEFROMCAPTURE): selain 0, jendela
+/// tidak ikut terekam screenshot/share screen.
+/// </summary>
+public sealed record WindowInfo(int Pid, string ClassName, uint Style, uint ExStyle, int Left, int Top, int Right, int Bottom, bool Visible,
+    uint DisplayAffinity = 0)
 {
+    public bool HiddenFromCapture => DisplayAffinity != 0;
+
     public long Area => Math.Max(0L, (long)(Right - Left)) * Math.Max(0L, (long)(Bottom - Top));
 }
 
@@ -84,6 +91,10 @@ public interface IDriverSource
     ProbeResult<IReadOnlyList<DriverInfo>> ActiveDrivers();
     /// <summary>Bit CodeIntegrityOptions (SystemCodeIntegrityInformation).</summary>
     ProbeResult<uint> CodeIntegrityOptions();
+
+    /// <summary>Secure Boot UEFI: 1 = aktif, 0 = mati. NotFound = firmware tanpa Secure Boot (BIOS legacy) atau tidak terbaca.</summary>
+    ProbeResult<uint> SecureBootState() =>
+        ProbeResult<uint>.Fail(ProbeStatus.Unavailable, "status Secure Boot tidak tersedia di platform ini", "SecureBootState");
 }
 
 /// <summary>Satu jejak eksekusi program. LastRun null kalau sumbernya tidak menyimpan waktu.</summary>
@@ -174,6 +185,8 @@ public sealed class PlatformServices
     public List<(string Path, int Depth)> UserFolderRoots { get; init; } = [];
     /// <summary>Path exe checker sendiri (dikecualikan dari riwayat eksekusi).</summary>
     public string? SelfImage { get; init; }
+    /// <summary>Folder log client Roblox (%LOCALAPPDATA%\Roblox\logs). Hanya baris yang cocok fungsi khusus executor yang dicatat.</summary>
+    public List<string> RobloxLogDirectories { get; init; } = [];
     public List<string> InstallDirectories { get; init; } = [];
     public List<string> VersionRoots { get; init; } = [];
     /// <summary>Folder uji tester (opsi --validation-watch-dir). Bukan instalasi Roblox.</summary>

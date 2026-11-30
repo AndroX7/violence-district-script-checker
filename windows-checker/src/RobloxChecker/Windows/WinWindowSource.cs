@@ -7,7 +7,8 @@ using static RobloxChecker.Native.NativeMethods;
 namespace RobloxChecker.Windows;
 
 /// <summary>
-/// EnumWindows: PID pemilik, style, posisi, dan nama class jendela top-level. Judul jendela dan isi layar tidak dibaca.
+/// EnumWindows: PID pemilik, style, posisi, nama class, dan display affinity (disembunyikan dari capture atau tidak) jendela
+/// top-level. Judul jendela dan isi layar tidak dibaca.
 /// Jendela yang di-minimize atau di-cloak DWM (UWP tersembunyi) dianggap tidak terlihat.
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -27,7 +28,7 @@ internal sealed class WinWindowSource : IWindowSource
             var len = GetClassNameW(hwnd, cls, cls.Length);
             list.Add(new WindowInfo((int)pid, len > 0 ? new string(cls, 0, len) : "",
                 unchecked((uint)GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64()), unchecked((uint)GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64()),
-                r.Left, r.Top, r.Right, r.Bottom, visible));
+                r.Left, r.Top, r.Right, r.Bottom, visible, GetWindowDisplayAffinity(hwnd, out var affinity) ? affinity : 0));
             return list.Count < MaxWindows;
         }, IntPtr.Zero);
         if (!ok && list.Count == 0)

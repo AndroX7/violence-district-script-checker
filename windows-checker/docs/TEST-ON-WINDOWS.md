@@ -54,5 +54,17 @@ Buka Command Prompt **as Administrator** di folder exe:
 - [ ] Live Monitoring, lalu buka executor di tengah sesi → banner merah HIGH muncul (kalau terdeteksi HIGH).
 - [ ] Program normal (Discord overlay, OBS, Bloxstrap) → tidak menghasilkan SUSPECT.
 
+## 8. Pemeriksaan tambahan
+- [ ] Laporan `.txt` berisi `SECURE_BOOT_STATUS` (secure_boot=on/off/unsupported sesuai `msinfo32` → Secure Boot State).
+- [ ] Bagian FITUR di akhir laporan: `execution_history` menyebut Prefetch dan `roblox_logs: active`. Tidak ada
+      `CHECK_UNAVAILABLE execution_history:Prefetch` saat jalan sebagai Administrator (kalau ada, catat alasannya).
+- [ ] PC uji: jalankan exe tidak bertanda tangan dari Downloads, tutup, **hapus**, lalu Full Scan → muncul di Run history
+      dengan sumber `Prefetch` (catatan "file sudah dihapus").
+- [ ] PC uji: overlay yang memanggil `SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)` di atas Roblox → tidak
+      terlihat di share screen, tapi hasil menampilkan "Window hidden from screen share" / chip **Overlay hidden from capture**.
+- [ ] Overlay crosshair biasa (mis. CrosshairX) → paling jauh NEEDS REVIEW, **bukan** "hidden from screen share".
+- [ ] PC uji: jalankan script executor yang memanggil `print(identifyexecutor())` atau `loadstring(game:HttpGet("…"))` →
+      muncul "Executor functions in Roblox log"; URL tampil di loader trail kalau executor-nya terdeteksi.
+
 ## Kirim balik
 Daftar poin yang gagal + screenshot + file laporan `.txt` (dan folder `_scripts` kalau ada).

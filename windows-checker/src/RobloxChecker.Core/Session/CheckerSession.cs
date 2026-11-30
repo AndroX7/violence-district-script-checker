@@ -56,6 +56,7 @@ public sealed class CheckerSession : IDisposable
     private readonly Correlator? _correlator;
     private readonly ExecutorScriptCollector? _scripts;
     private readonly ExecutorSignalScanner? _executorSignals;
+    private RobloxLogScanner? _robloxLogs;
     private readonly EnvironmentScanner? _environment;
     private string? _stopReason;
     private volatile bool _optionalDisabled;
@@ -132,6 +133,8 @@ public sealed class CheckerSession : IDisposable
     public async Task<SessionResult> RunAsync(CancellationToken userCancel)
     {
         _start = DateTimeOffset.Now;
+        if (_cfg.RobloxLogCheck && _platform.RobloxLogDirectories.Count > 0)
+            _robloxLogs = new RobloxLogScanner(_bus, _cfg, _platform.RobloxLogDirectories, _start);
         _context = new SourceContext
         {
             Bus = _bus,
@@ -204,13 +207,17 @@ public sealed class CheckerSession : IDisposable
             : FeatureState.Active($"nama folder saja, di {string.Join(", ", _platform.UserFolderRoots.Select(r => $"{r.Path} (kedalaman {r.Depth})"))}"));
         SetFeature("driver_check", !env ? FeatureState.Off("EnvironmentChecks=false di config")
             : _platform.DriverSource is null ? FeatureState.Unavailable("enumerasi driver tidak tersedia di platform ini")
-            : FeatureState.Active($"driver aktif + Code Integrity; perubahan dicek tiap {_cfg.ProcessReconcileSeconds} dtk"));
+            : FeatureState.Active($"driver aktif + Code Integrity + Secure Boot; perubahan dicek tiap {_cfg.ProcessReconcileSeconds} dtk"));
         SetFeature("named_pipes", !env ? FeatureState.Off("EnvironmentChecks=false di config")
             : _platform.PipeSource is null ? FeatureState.Unavailable("daftar named pipe tidak tersedia di platform ini")
             : FeatureState.Active("nama pipe baru selama sesi; pipe tidak dibuka"));
         SetFeature("execution_history", !_cfg.ExecutionHistory ? FeatureState.Off("ExecutionHistory=false di config")
             : _platform.ExecutionHistorySource is null ? FeatureState.Unavailable("jejak eksekusi tidak tersedia di platform ini")
-            : FeatureState.Active($"UserAssist/BAM/Compatibility Assistant, {_cfg.HistoricalLookbackHours} jam; hanya exe di folder pengguna yang unsigned/ter-pack/terhapus/berpola executor"));
+            : FeatureState.Active($"UserAssist/BAM/Compatibility Assistant/Prefetch, {_cfg.HistoricalLookbackHours} jam; hanya exe di folder pengguna yang unsigned/ter-pack/terhapus/berpola executor"));
+        SetFeature("roblox_logs", !_cfg.RobloxLogCheck ? FeatureState.Off("RobloxLogCheck=false di config")
+            : _robloxLogs is null ? FeatureState.Unavailable("folder log Roblox tidak tersedia di platform ini")
+            : FeatureState.Active($"log client Roblox {_cfg.HistoricalLookbackHours} jam + baris baru tiap {_cfg.ProcessReconcileSeconds} dtk; " +
+                                  "hanya baris yang menyebut fungsi khusus executor yang dicatat"));
         foreach (var (name, state) in _platform.ExtraFeatures) SetFeature(name, state);
 
         var background = new List<Task>
@@ -309,6 +316,7 @@ public sealed class CheckerSession : IDisposable
         var env = _environment!;
         var now = DateTimeOffset.Now;
         Guard("code_integrity", () => { if (_cfg.EnvironmentChecks) env.CheckCodeIntegrity(now); });
+        Guard("secure_boot", () => { if (_cfg.EnvironmentChecks) env.CheckSecureBoot(now); });
         Guard("executor_folder_scan", () => { if (_cfg.EnvironmentChecks) env.ScanUserFolders(now, _platform.UserFolderRoots, ct); });
         Guard("execution_history", () => { if (_cfg.ExecutionHistory) env.ScanExecutionHistory(now, ct); });
     }
@@ -347,6 +355,7 @@ public sealed class CheckerSession : IDisposable
             }
             lastFull = now;
             _tracker.Reconcile(now, checkModules: true);
+            if (_robloxLogs is not null && !_resources.Throttled) Guard("roblox_logs", () => _robloxLogs.Scan(now, ct));
             if (_executorSignals is not null)
             {
                 try { _executorSignals.Scan(now, _tracker.LastSnapshot, _tracker.RobloxProcesses); }
@@ -527,9 +536,11 @@ public sealed class CheckerSession : IDisposable
             "  cookie, clipboard, screenshot, chat, riwayat browser, atau dokumen. Command line proses tidak disimpan. Path profil diredaksi.",
             "  PENGECUALIAN: file script (.lua/.luau/.txt) di folder yang cocok pola executor DISALIN ke folder *_scripts di samping laporan",
             "  (matikan dengan CaptureExecutorScripts=false). Folder lain tidak dibaca isinya; hanya nama folder yang dicek untuk pola executor.",
-            "  PENGECUALIAN: jejak eksekusi Windows (UserAssist/BAM/Compatibility Assistant) dibaca, tapi yang dicatat HANYA exe di folder",
+            "  PENGECUALIAN: jejak eksekusi Windows (UserAssist/BAM/Compatibility Assistant/Prefetch) dibaca, tapi yang dicatat HANYA exe di folder",
             "  pengguna yang unsigned/ter-pack/terhapus/berpola executor (matikan dengan ExecutionHistory=false). URL asal download",
             "  (Mark-of-the-Web) dicatat untuk exe pelaku sinyal, tanpa query string. Judul jendela dan isi layar tidak diambil.",
+            "  PENGECUALIAN: log client Roblox dibaca; yang dicatat HANYA baris yang menyebut fungsi khusus executor (dipotong 240 karakter)",
+            "  (matikan dengan RobloxLogCheck=false).",
             "  Checker tidak menghapus file, menutup aplikasi, mengubah registry, atau mematikan antivirus/anti-cheat.",
             "INTEGRITAS LAPORAN: file .txt lokal ini dapat diedit pemilik PC. Laporan ini BUKAN bukti yang tahan manipulasi.",
             "",
@@ -557,8 +568,10 @@ public sealed class CheckerSession : IDisposable
         if (mode == CheckerMode.Advanced)
             yield return "Advanced: metadata peta memori proses Roblox secara berkala dan terbatas (tanpa dump). ETW belum tersedia di versi ini.";
         yield return "Semua mode: sinyal executor tanpa nama program (koneksi localhost ke Roblox, folder autoexec/workspace, handle memori ke Roblox,";
-        yield return "  overlay di atas Roblox, proses unsigned/ter-pack), file asing di folder Roblox, folder executor di folder pengguna, driver,";
-        yield return "  Code Integrity, named pipe, dan jejak eksekusi Windows (untuk executor yang sudah ditutup sebelum pemeriksaan).";
+        yield return "  overlay di atas Roblox termasuk jendela yang disembunyikan dari screenshot/share screen, proses unsigned/ter-pack), file asing";
+        yield return "  di folder Roblox, folder executor di folder pengguna, driver, Code Integrity, Secure Boot, named pipe, jejak eksekusi Windows";
+        yield return "  termasuk Prefetch (untuk executor yang sudah ditutup/dihapus sebelum pemeriksaan), log client Roblox (baris yang menyebut";
+        yield return "  fungsi khusus executor),";
         yield return "  dan salinan file script dari folder executor yang terdeteksi. Script yang dikirim langsung ke memori Roblox tanpa file tidak terlihat.";
         yield return "Tidak semua executor, injection, atau proses tersembunyi dapat dideteksi. Checker tidak melewati proteksi proses atau anti-cheat.";
     }
@@ -623,6 +636,8 @@ public sealed class CheckerSession : IDisposable
             var pipes = e.NewPipesWhileRoblox;
             if (pipes.Count > 0) l.Add($"  Named pipe baru saat Roblox berjalan (nama saja, maks 30): {string.Join(", ", pipes)}");
         }
+        if (_robloxLogs is { } logs)
+            l.Add($"  Log Roblox: file dibaca {logs.FilesRead}, baris cocok fungsi executor {logs.LinesMatched}, dilaporkan {logs.Reported}");
         l.Add($"  Hash/identitas file selesai: {_hash.Completed}, ditolak antrean: {_hash.Rejected}, cache hit: {_cache.Hits}");
         l.Add($"  Event diterima: {_bus.Accepted}, diproses: {_processor.Processed}, duplikat digabung: {_summary.DuplicatesMerged}");
         foreach (var (check, n) in _summary.Unavailable) l.Add($"  CHECK_UNAVAILABLE {check}: dicatat {n}x (sekali per proses/sumber)");

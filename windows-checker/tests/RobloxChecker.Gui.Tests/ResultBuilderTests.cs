@@ -120,6 +120,31 @@ public class ResultBuilderTests
     }
 
     [Fact]
+    public void CaptureHiddenOverlayBecomesExecutorAndRobloxLogUrlFillsTrail()
+    {
+        const string exe = @"%USERPROFILE%\Downloads\menu\menu.exe";
+        const string actor = "actor=pid=4100,start=2026-11-30T20:01:00.000+07:00";
+        var events = new[]
+        {
+            Fixture.Line("REVIEW", EventTypes.OverlayOverRoblox, "ExecutorSignals",
+                $"{actor}; actor_image={exe}; actor_name=menu.exe; flags=TOPMOST|LAYERED|TRANSPARENT; capture_hidden=yes; display_affinity=WDA_EXCLUDEFROMCAPTURE; signature=NotSigned"),
+            Fixture.Line("REVIEW", EventTypes.ExecutorBehaviorSuspected, "ExecutorCorrelator",
+                $"{actor}; actor_image={exe}; level=review; signals=U:overlay di atas Roblox (disembunyikan dari capture)"),
+            Fixture.Line("REVIEW", EventTypes.RobloxLogExecutorTrace, "RobloxLogs",
+                "log_file=0.650_Player_last.log; line_time=2026-11-30T20:05:00.000+07:00; apis=loadstring(game:HttpGet); url=https://raw.example.test/vd/hub.lua; excerpt=loadstring(game:HttpGet(\"https://raw.example.test/vd/hub.lua\"))()"),
+        };
+        var result = ResultBuilder.Build(events, new SessionResult(Conclusion.IndicationsToReview, "", "r.txt", true), "Enhanced", "r.txt", false);
+
+        Assert.Equal(Verdict.NeedsReview, result.Verdict);
+        var menu = Assert.Single(result.Executors);
+        Assert.Equal("Overlay hidden from capture", Assert.Single(menu.Signals, s => s.Letter == 'U').Label);
+        var script = Assert.Single(menu.Trail, t => t.Kind == TrailKind.Script);
+        Assert.Equal("https://raw.example.test/vd/hub.lua", script.Url);
+        Assert.Contains(result.Findings, f => f.Why.Contains("screen share", StringComparison.Ordinal));
+        Assert.Contains(result.Findings, f => f.Why.Contains("loadstring", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void IncompleteWhenSessionIncompleteAndNoFindings()
     {
         var result = ResultBuilder.Build([], new SessionResult(Conclusion.Incomplete, "WRITER_FAILED", "r.txt", false), "Basic", "r.txt", false);

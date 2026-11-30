@@ -11,6 +11,8 @@ namespace RobloxChecker.Core.Analysis;
 ///      REMOTE_THREAD_OBSERVED, atau SUSPECTED_INJECTION
 ///   E  handle baca memori saja ke Roblox: PROCESS_HANDLE_TO_ROBLOX (VM_READ tanpa hak tulis)
 ///   U  overlay di atas Roblox dari proses yang tanda tangannya tidak Valid (OVERLAY_OVER_ROBLOX)
+///   H  U yang juga disembunyikan dari screenshot/share screen (capture_hidden=yes). Bukan kategori perilaku baru (jendela yang
+///      sama), tapi cukup untuk REVIEW sendiri: overlay sah tidak punya alasan bersembunyi dari rekaman.
 ///   C  provenance mencurigakan: UNSIGNED_USER_PROCESS, atau EXECUTABLE_PROVENANCE suspicious=yes (unsigned/ter-pack).
 ///      Tidak pernah dihitung sendirian, hanya menguatkan D/E/U.
 /// Kategori perilaku independen: Akses (D atau E), IPC (A), Folder (B), UI (U).
@@ -18,13 +20,14 @@ namespace RobloxChecker.Core.Analysis;
 ///   D + ≥1 kategori perilaku lain              → HIGH
 ///   ≥2 kategori perilaku (mis. A+B, E+U, E+A)  → REVIEW (keyakinan tinggi)
 ///   D/E/U + C                                  → REVIEW (pola executor external/ESP: proses unsigned/ter-pack di memori/layar Roblox)
+///   H                                          → REVIEW (ESP yang disembunyikan dari share screen)
 ///   satu sinyal                                → tidak ada temuan korelasi (sinyalnya sendiri maksimal REVIEW)
 /// Temuan ditulis ulang hanya bila tingkatnya naik.
 /// </summary>
 public sealed class ExecutorCorrelator
 {
     [Flags]
-    private enum Sig { None = 0, A = 1, B = 2, C = 4, D = 8, E = 16, U = 32 }
+    private enum Sig { None = 0, A = 1, B = 2, C = 4, D = 8, E = 16, U = 32, H = 64 }
 
     private sealed class Actor
     {
@@ -62,6 +65,7 @@ public sealed class ExecutorCorrelator
             EventTypes.ProcessHandleToRoblox => Sig.E,
             _ => Sig.None,
         };
+        if (sig == Sig.U && o.Get("capture_hidden") == "yes") sig |= Sig.H;
         if (sig == Sig.None) return results;
 
         var key = KeyOf(o.Actor.Pid, o.ActorImage);
@@ -79,7 +83,8 @@ public sealed class ExecutorCorrelator
             a.TargetImage = o.SubjectImage;
         }
         a.Signals |= sig;
-        a.EventIds.TryAdd(sig, o.EventId);
+        if (sig.HasFlag(Sig.H)) a.EventIds[Sig.U] = o.EventId;
+        else a.EventIds.TryAdd(sig, o.EventId);
 
         var level = LevelOf(a.Signals);
         if (level <= a.EmittedLevel) return results;
@@ -121,6 +126,7 @@ public sealed class ExecutorCorrelator
         if (d && behaviors >= 2) return 2;
         if (behaviors >= 2) return 1;
         if ((access || s.HasFlag(Sig.U)) && s.HasFlag(Sig.C)) return 1;
+        if (s.HasFlag(Sig.H)) return 1;
         return 0;
     }
 
@@ -131,7 +137,7 @@ public sealed class ExecutorCorrelator
         if (s.HasFlag(Sig.B)) parts.Add("B:pola folder executor");
         if (s.HasFlag(Sig.D)) parts.Add("D:akses tulis/thread ke Roblox");
         if (s.HasFlag(Sig.E)) parts.Add("E:handle baca memori Roblox");
-        if (s.HasFlag(Sig.U)) parts.Add("U:overlay di atas Roblox");
+        if (s.HasFlag(Sig.U)) parts.Add(s.HasFlag(Sig.H) ? "U:overlay di atas Roblox (disembunyikan dari capture)" : "U:overlay di atas Roblox");
         if (s.HasFlag(Sig.C)) parts.Add("C:unsigned/ter-pack");
         return string.Join(" + ", parts);
     }

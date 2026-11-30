@@ -160,7 +160,7 @@ internal static partial class ResultBuilder
         }
 
         return groups.Values
-            .Select(ToExecutor)
+            .Select(g => ToExecutor(g, events))
             .OrderByDescending(x => x.Level).ThenByDescending(x => x.IsRunning).ThenByDescending(x => x.Confidence)
             .ToList();
     }
@@ -212,10 +212,12 @@ internal static partial class ResultBuilder
         ('U', "Overlay"), ('C', "Unsigned / packed"),
     ];
 
-    private static ExecutorFinding ToExecutor(Group g)
+    private static ExecutorFinding ToExecutor(Group g, IReadOnlyList<ReportEvent> all)
     {
         var name = DisplayName(g);
-        var signals = SignalOrder.Where(s => g.Signals.Contains(s.Letter)).Select(s => new SignalChip(s.Letter, s.Label)).ToList();
+        var hidden = g.Events.Any(e => e.EventType == EventTypes.OverlayOverRoblox && e.Get("capture_hidden") == "yes");
+        var signals = SignalOrder.Where(s => g.Signals.Contains(s.Letter))
+            .Select(s => new SignalChip(s.Letter, s.Letter == 'U' && hidden ? "Overlay hidden from capture" : s.Label)).ToList();
         var behaviours = signals.Count(s => s.Letter != 'C');
         var confText = g.Level == Severity.High ? "High" : behaviours >= 2 ? "Medium" : "Low";
         var confidence = confText switch
@@ -254,11 +256,11 @@ internal static partial class ResultBuilder
             Confidence = confidence,
             ConfidenceText = confText,
             Subtitle = string.Join(" · ", sub),
-            Trail = BuildTrail(g, signature),
+            Trail = BuildTrail(g, signature, all),
         };
     }
 
-    private static List<TrailStep> BuildTrail(Group g, string? signature)
+    private static List<TrailStep> BuildTrail(Group g, string? signature, IReadOnlyList<ReportEvent> all)
     {
         var steps = new List<TrailStep>();
 
@@ -321,6 +323,17 @@ internal static partial class ResultBuilder
                 steps.Add(new TrailStep(TrailKind.Script, "Saved scripts", names, null,
                     [("Scripts", $"{scripts.Count.ToString(CultureInfo.InvariantCulture)} found · no remote URL inside", false)]));
             }
+        }
+
+        // 4. URL dari log Roblox (output/error script executor), kalau script yang disalin tidak memuat URL.
+        if (!steps.Any(s => s.Kind == TrailKind.Script && s.Url is not null) &&
+            all.Where(e => e.EventType == EventTypes.RobloxLogExecutorTrace && !string.IsNullOrEmpty(e.Get("url")))
+               .OrderByDescending(e => e.Get("line_time"), StringComparer.Ordinal).FirstOrDefault() is { } log)
+        {
+            var facts = new List<(string, string, bool)>();
+            if (log.Get("apis")?.Contains("loadstring", StringComparison.OrdinalIgnoreCase) == true) facts.Add(("Pattern", "loadstring(game:HttpGet(…))", false));
+            facts.Add(("Seen", EventText.ShortTime(log.Get("line_time")) + " · " + (log.Get("log_file") ?? "Roblox log"), false));
+            steps.Add(new TrailStep(TrailKind.Script, "Script loaded from (Roblox log)", "Roblox log →", log.Get("url"), facts, "REMOTE"));
         }
         return steps;
     }
@@ -389,7 +402,7 @@ internal static partial class ResultBuilder
             Time = e.Timestamp,
             Details = details,
             CheckerNote = e.Interpretation,
-            Hint = EventText.Hint(e.EventType),
+            Hint = EventText.Hint(e),
         };
     }
 
@@ -444,7 +457,8 @@ internal static partial class ResultBuilder
         [
             Tile("executors", "Executors", executors.Count, "No executor running or installed", "{n} found", ["executor_signals"]),
             Tile("scripts", "Loaders & scripts",
-                Count(e => e.EventType is EventTypes.ExecutorFolderFound or EventTypes.ExecutorFolderPattern or EventTypes.ExecutorScriptCaptured),
+                Count(e => e.EventType is EventTypes.ExecutorFolderFound or EventTypes.ExecutorFolderPattern or EventTypes.ExecutorScriptCaptured
+                    or EventTypes.RobloxLogExecutorTrace),
                 "No autoexec / workspace folders", "{n} finding(s)", ["executor_folder_scan"]),
             Tile("integrity", "Roblox integrity", Count(e => robloxTypes.Contains(e.EventType)),
                 "Roblox files unchanged", "{n} change(s) to review", ["file_monitor"]),

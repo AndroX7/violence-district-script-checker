@@ -50,8 +50,8 @@
                 <ItemsControl.Items>
                   <x:String>Programs running next to Roblox</x:String>
                   <x:String>Executor folders, loaders &amp; saved scripts</x:String>
-                  <x:String>Roblox install files &amp; loaded drivers</x:String>
-                  <x:String>Overlays &amp; memory access to Roblox</x:String>
+                  <x:String>Roblox files &amp; logs, loaded drivers</x:String>
+                  <x:String>Overlays (also hidden ones) &amp; memory access</x:String>
                   <x:String>Your Roblox account ID (shown on screen only)</x:String>
                 </ItemsControl.Items>
                 <ItemsControl.ItemTemplate>

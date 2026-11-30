@@ -27,6 +27,8 @@ internal static class EventText
         [EventTypes.DriverChangeDuringSession] = "Driver changed during scan",
         [EventTypes.DriverLoadObserved] = "Driver loaded during scan",
         [EventTypes.CodeIntegrityStatus] = "Windows code integrity weakened",
+        [EventTypes.SecureBootStatus] = "Secure Boot status",
+        [EventTypes.RobloxLogExecutorTrace] = "Executor functions in Roblox log",
         [EventTypes.FileCreated] = "File created in Roblox folder",
         [EventTypes.FileChanged] = "File changed in Roblox folder",
         [EventTypes.FileDeleted] = "File deleted in Roblox folder",
@@ -53,12 +55,19 @@ internal static class EventText
         [EventTypes.UnsignedUserProcess] = "Many legitimate small tools are unsigned.",
         [EventTypes.HistoricalExecution] = "A program that ran before is not proof it was used to cheat.",
         [EventTypes.SuspiciousDriver] = "Some hardware tools install unsigned drivers.",
+        [EventTypes.RobloxLogExecutorTrace] = "Normal game scripts cannot call these functions. A game's anti-exploit script that prints them can.",
     };
 
     public static string Title(string eventType) =>
         Titles.TryGetValue(eventType, out var t) ? t : Humanize(eventType);
 
     public static string? Hint(string eventType) => Hints.GetValueOrDefault(eventType);
+
+    /// <summary>Hint per event: overlay yang disembunyikan dari capture tidak diberi alasan "crosshair juga begini".</summary>
+    public static string? Hint(ReportEvent e) =>
+        e.EventType == EventTypes.OverlayOverRoblox && e.Get("capture_hidden") == "yes"
+            ? "Hidden from screen share: the admin cannot see what this window draws. Normal crosshair/FPS overlays do not hide."
+            : Hint(e.EventType);
 
     /// <summary>Ringkasan satu baris: program/file yang terlibat.</summary>
     public static string Why(ReportEvent e)
@@ -73,7 +82,11 @@ internal static class EventText
             case EventTypes.ProcessHandleToRoblox:
                 return $"{actor ?? "A process"} holds {e.Get("rights") ?? "access"} on Roblox";
             case EventTypes.OverlayOverRoblox:
-                return $"Topmost transparent window owned by {actor ?? "another app"}";
+                return e.Get("capture_hidden") == "yes"
+                    ? $"Window hidden from screen share, owned by {actor ?? "another app"}"
+                    : $"Topmost transparent window owned by {actor ?? "another app"}";
+            case EventTypes.RobloxLogExecutorTrace:
+                return $"{e.Get("apis")} · {ShortTime(e.Get("line_time"))} ({e.Get("log_file")})";
             case EventTypes.LocalIpcToRoblox:
                 return $"{actor ?? "A process"} talks to Roblox over localhost";
             case EventTypes.ExecutorFolderFound or EventTypes.ExecutorFolderPattern:

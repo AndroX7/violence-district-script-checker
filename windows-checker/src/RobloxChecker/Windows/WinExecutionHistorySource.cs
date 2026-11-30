@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using System.Security;
 using System.Security.Principal;
 using Microsoft.Win32;
+using RobloxChecker.Core.Files;
 using RobloxChecker.Core.Model;
 using RobloxChecker.Core.Session;
 using static RobloxChecker.Native.NativeMethods;
@@ -14,6 +15,8 @@ namespace RobloxChecker.Windows;
 ///   UserAssist                (HKCU, tanpa admin)  program yang dibuka dari Explorer/Start; jumlah + waktu terakhir
 ///   BAM                       (HKLM, biasanya butuh admin) waktu terakhir tiap exe dijalankan, termasuk yang sudah dihapus
 ///   Compatibility Assistant   (HKCU, tanpa admin)  path exe yang pernah dijalankan; tanpa waktu
+///   Prefetch                  (C:\Windows\Prefetch, butuh admin) path exe + waktu jalan terakhir + jumlah jalan, tetap ada
+///                             walau exe-nya sudah dihapus. Hanya path exe yang dipakai; daftar file lain di .pf tidak dicatat.
 /// Penyaringan (lokasi, tanda tangan, lookback) dilakukan di EnvironmentScanner; sumber ini tidak menulis apa pun.
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -28,7 +31,93 @@ internal sealed class WinExecutionHistorySource : IExecutionHistorySource
         new("UserAssist", Guarded(@"HKCU\" + UserAssistExe, ReadUserAssist)),
         new("BAM", Guarded(@"HKLM\SYSTEM\CurrentControlSet\Services\bam", ReadBam)),
         new("CompatibilityAssistant", Guarded(@"HKCU\" + CompatStore, ReadCompatStore)),
+        new("Prefetch", GuardedPrefetch()),
     ];
+
+    private const int MaxPrefetchFiles = 2048;
+    private const long MaxPrefetchBytes = 4 * 1024 * 1024;
+    // Lookback maksimum config 168 jam; file yang lebih tua tidak akan dilaporkan, jadi tidak perlu dibuka.
+    private static readonly TimeSpan PrefetchMaxAge = TimeSpan.FromDays(8);
+
+    private static ProbeResult<IReadOnlyList<ExecutionRecord>> GuardedPrefetch()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Prefetch");
+        try { return ReadPrefetch(dir); }
+        catch (Exception e) when (e is SecurityException or UnauthorizedAccessException)
+        {
+            return ProbeResult<IReadOnlyList<ExecutionRecord>>.Fail(ProbeStatus.AccessDenied, $"akses folder {dir} ditolak; butuh Administrator", "FindFirstFile " + dir);
+        }
+        catch (IOException e)
+        {
+            return ProbeResult<IReadOnlyList<ExecutionRecord>>.Fail(ProbeStatus.Error, e.Message, "FindFirstFile " + dir);
+        }
+    }
+
+    private static ProbeResult<IReadOnlyList<ExecutionRecord>> ReadPrefetch(string dir)
+    {
+        const string api = "Prefetch";
+        using (var p = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters"))
+            if (p?.GetValue("EnablePrefetcher") is 0)
+                return ProbeResult<IReadOnlyList<ExecutionRecord>>.Fail(ProbeStatus.Unavailable,
+                    "Prefetch dimatikan (EnablePrefetcher=0); jejak eksekusi dari Prefetch tidak tersedia", api);
+        if (!Directory.Exists(dir))
+            return ProbeResult<IReadOnlyList<ExecutionRecord>>.Fail(ProbeStatus.NotFound, $"folder {dir} tidak ada", api);
+
+        var files = new DirectoryInfo(dir).EnumerateFiles("*.pf").OrderByDescending(f => f.LastWriteTimeUtc).Take(MaxPrefetchFiles).ToList();
+        if (files.Count == 0)
+            return ProbeResult<IReadOnlyList<ExecutionRecord>>.Fail(ProbeStatus.NotFound,
+                "folder Prefetch kosong (baru dibersihkan, atau layanan SysMain dimatikan)", api);
+
+        var serials = VolumeSerials();
+        var devices = DeviceMap();
+        var cutoff = DateTime.UtcNow - PrefetchMaxAge;
+        var list = new List<ExecutionRecord>();
+        byte[]? workspace = null;
+        foreach (var f in files)
+        {
+            if (f.LastWriteTimeUtc < cutoff) break;
+            if (f.Length is 0 or > MaxPrefetchBytes) continue;
+            byte[] raw;
+            try { raw = File.ReadAllBytes(f.FullName); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            var data = Decompress(raw, ref workspace);
+            if (data is null || PrefetchParser.Parse(data) is not { } info) continue;
+            if (PrefetchParser.ExecutablePath(info) is not { } nt) continue;
+            if (PrefetchParser.ToWin32Path(nt, s => serials.GetValueOrDefault(s), devices) is not { } path) continue;
+            list.Add(new ExecutionRecord(path, info.LastRun ?? new DateTimeOffset(f.LastWriteTimeUtc), "Prefetch", info.RunCount));
+        }
+        return ProbeResult<IReadOnlyList<ExecutionRecord>>.Ok(list);
+    }
+
+    /// <summary>.pf Windows 10+ terkompresi Xpress Huffman ("MAM"); versi lama disimpan apa adanya.</summary>
+    private static byte[]? Decompress(byte[] raw, ref byte[]? workspace)
+    {
+        if (!PrefetchParser.TryReadCompressedHeader(raw, out var format, out var size, out var offset)) return raw;
+        if (format != COMPRESSION_FORMAT_XPRESS_HUFF) return null;
+        if (workspace is null)
+        {
+            if (RtlGetCompressionWorkSpaceSize(COMPRESSION_FORMAT_XPRESS_HUFF, out var bufferWs, out var fragmentWs) != 0) return null;
+            workspace = new byte[Math.Max(bufferWs, fragmentWs)];
+        }
+        var compressed = raw.AsSpan(offset).ToArray();
+        var output = new byte[size];
+        return RtlDecompressBufferEx(COMPRESSION_FORMAT_XPRESS_HUFF, output, (uint)size, compressed, (uint)compressed.Length, out var final, workspace) == 0 && final > 0
+            ? final == size ? output : output.AsSpan(0, (int)final).ToArray()
+            : null;
+    }
+
+    /// <summary>Nomor seri volume → huruf drive ("C:").</summary>
+    private static Dictionary<uint, string> VolumeSerials()
+    {
+        var map = new Dictionary<uint, string>();
+        for (var c = 'A'; c <= 'Z'; c++)
+        {
+            var root = c + @":\";
+            if (GetVolumeInformationW(root, IntPtr.Zero, 0, out var serial, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0))
+                map.TryAdd(serial, c + ":");
+        }
+        return map;
+    }
 
     private static ProbeResult<IReadOnlyList<ExecutionRecord>> Guarded(string key, Func<ProbeResult<IReadOnlyList<ExecutionRecord>>> read)
     {

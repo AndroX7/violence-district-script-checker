@@ -49,9 +49,20 @@ diberi label **STOPPED EARLY** dan laporan mencatat `USER_STOP`.
 Strip sesi di bawah title bar (nama PC, ID akun Roblox, jam live) membantu admin memastikan share screen itu live dan
 memang PC yang dipakai bermain.
 
+## Pemeriksaan tambahan (0.5.0-rc.1, 30 November 2026)
+
+Ditambahkan di Core, jadi berlaku juga untuk CLI. Detail aturan ada di [`RULES.md`](RULES.md).
+
+| Pemeriksaan | Tampil di GUI | Kenapa penting untuk turnamen |
+|---|---|---|
+| **Jendela yang disembunyikan dari capture** (`WDA_EXCLUDEFROMCAPTURE`) di atas Roblox | "Window hidden from screen share" di Needs explanation. Kalau tidak bertanda tangan, tampil sebagai kartu executor dengan chip **Overlay hidden from capture**. | ESP bisa terlihat oleh pemain tapi hitam/kosong di share screen ke admin. Crosshair/FPS overlay biasa tidak menyembunyikan diri. |
+| **Prefetch** | Masuk ke "Run history" (`HISTORICAL_EXECUTION`, sumber `Prefetch`). | Executor yang dijalankan lalu dihapus sebelum scan tetap meninggalkan jejak path + waktu jalan terakhir. |
+| **Log client Roblox** | "Executor functions in Roblox log". URL di baris log (mis. `loadstring(game:HttpGet("…"))`) ditambahkan ke **loader trail** executor. | Output/error script executor ikut tertulis di log Roblox, termasuk URL loader-nya. |
+| **Secure Boot** | Tidak tampil sebagai temuan (INFO, ada di laporan). | Konteks untuk status test-signing/driver. |
+
 ## Yang tidak berubah
 
-- **Logika deteksi tidak diubah.** Proyek GUI me-*link* file sumber CLI (`Program.cs`, `Windows/`, `Native/`,
+- **Logika deteksi tidak diubah oleh GUI** (pemeriksaan tambahan di atas ditambahkan di Core, terpisah dari UI). Proyek GUI me-*link* file sumber CLI (`Program.cs`, `Windows/`, `Native/`,
   `Simulation/`) apa adanya, dan memanggil method private `Program` lewat refleksi (`CliBridge`). Severity, korelasi,
   dan kesimpulan tetap dari Core.
 - **Data hasil berasal dari laporan `.txt`** yang ditulis checker (`ReportParser` → `ResultBuilder`). GUI hanya

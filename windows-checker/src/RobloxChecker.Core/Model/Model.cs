@@ -152,11 +152,13 @@ public static class EventTypes
     public const string RobloxDirForeignBinary = "ROBLOX_DIR_FOREIGN_BINARY";
     public const string ExecutorFolderFound = "EXECUTOR_FOLDER_FOUND";
     public const string HistoricalExecution = "HISTORICAL_EXECUTION";
+    public const string RobloxLogExecutorTrace = "ROBLOX_LOG_EXECUTOR_TRACE";
 
     // Kernel / integritas sistem.
     public const string SuspiciousDriver = "SUSPICIOUS_DRIVER";
     public const string DriverChangeDuringSession = "DRIVER_CHANGE_DURING_SESSION";
     public const string CodeIntegrityStatus = "CODE_INTEGRITY_STATUS";
+    public const string SecureBootStatus = "SECURE_BOOT_STATUS";
     public const string ExecutorBehaviorSuspected = "EXECUTOR_BEHAVIOR_SUSPECTED";
     public const string ExecutorScriptCaptured = "EXECUTOR_SCRIPT_CAPTURED";
     public const string ExecutorScriptDeleted = "EXECUTOR_SCRIPT_DELETED";

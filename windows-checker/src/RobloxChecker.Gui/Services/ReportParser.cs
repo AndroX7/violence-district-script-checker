@@ -103,6 +103,7 @@ internal static partial class ReportParser
         EventTypes.FeatureStatus, EventTypes.ExecutableProvenance, EventTypes.ExecutorScriptCaptured, EventTypes.ExecutorFolderFound,
         EventTypes.ExecutorFolderPattern, EventTypes.ExecutorBehaviorSuspected, EventTypes.HistoricalExecution, EventTypes.LocalIpcToRoblox,
         EventTypes.ProcessHandleToRoblox, EventTypes.OverlayOverRoblox, EventTypes.UnsignedUserProcess, EventTypes.ExecutorScriptDeleted,
+        EventTypes.SecureBootStatus, EventTypes.RobloxLogExecutorTrace,
     };
 
     /// <summary>

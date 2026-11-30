@@ -185,10 +185,10 @@ public sealed class ExecutorSignalScanner
             foreach (var w in windows)
             {
                 if (w.Pid is 0 or 4 || w.Pid == _selfPid || roblox.ContainsKey(w.Pid)) continue;
-                if (!IsOverlayOver(w, main, out var coverage)) continue;
+                if (!IsOverlayOver(w, main, out var coverage) && !IsCaptureHiddenOver(w, main, out coverage)) continue;
                 var name = byPid.GetValueOrDefault(w.Pid)?.ExeName;
                 if (name is not null && _matcher.IsRobloxName(name)) continue;
-                var key = $"{w.Pid}|{name}|{robloxPid}";
+                var key = $"{w.Pid}|{name}|{robloxPid}|{w.HiddenFromCapture}";
                 if (_overlayReported.Count >= MaxCache || !_overlayReported.Add(key)) continue;
 
                 var details = _inspector.GetDetails(w.Pid);
@@ -214,6 +214,8 @@ public sealed class ExecutorSignalScanner
                 o.With("actor_name", name).With("window_class", w.ClassName)
                  .With("ex_style", "0x" + w.ExStyle.ToString("X", CultureInfo.InvariantCulture)).With("flags", ExStyleNames(w.ExStyle))
                  .With("coverage", $"{Math.Round(coverage * 100):0}% jendela Roblox")
+                 .With("capture_hidden", w.HiddenFromCapture ? "yes" : null)
+                 .With("display_affinity", w.HiddenFromCapture ? AffinityName(w.DisplayAffinity) : null)
                  .With("signature", sig?.Status).With("signer", sig?.Signer)
                  .With("actor_details", details.Status == ProbeStatus.Ok ? null : details.Detail)
                  .With("note", "judul jendela dan isi layar tidak diambil. Discord/NVIDIA/Steam/OBS/Medal/Xbox Game Bar juga membuat overlay seperti ini");
@@ -236,6 +238,27 @@ public sealed class ExecutorSignalScanner
         coverage = (double)(ix * iy) / target.Area;
         return coverage >= 0.5;
     }
+
+    /// <summary>
+    /// Jendela yang disembunyikan dari capture (SetWindowDisplayAffinity) dan menumpuk di atas Roblox, walau bukan overlay
+    /// klik-tembus: pemain melihatnya, tapi screenshot/share screen ke admin tidak. Minimal 100×100 px tumpang tindih.
+    /// </summary>
+    public static bool IsCaptureHiddenOver(WindowInfo w, WindowInfo target, out double coverage)
+    {
+        coverage = 0;
+        if (!w.Visible || !w.HiddenFromCapture || target.Area <= 0) return false;
+        long ix = Math.Max(0, Math.Min(w.Right, target.Right) - Math.Max(w.Left, target.Left));
+        long iy = Math.Max(0, Math.Min(w.Bottom, target.Bottom) - Math.Max(w.Top, target.Top));
+        coverage = (double)(ix * iy) / target.Area;
+        return ix * iy >= 100 * 100;
+    }
+
+    public static string AffinityName(uint affinity) => affinity switch
+    {
+        0x11 => "WDA_EXCLUDEFROMCAPTURE",
+        0x1 => "WDA_MONITOR",
+        _ => "0x" + affinity.ToString("X", CultureInfo.InvariantCulture),
+    };
 
     public static string ExStyleNames(uint ex)
     {
