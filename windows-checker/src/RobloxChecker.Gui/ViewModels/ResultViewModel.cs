@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using RobloxChecker.Core.Files;
 using RobloxChecker.Gui.Services;
 
 namespace RobloxChecker.Gui.ViewModels;
@@ -19,6 +20,7 @@ internal sealed class ResultViewModel : Observable
         Kind = kind;
         _main = main;
         _host = host;
+        Participant = main.HasParticipant ? SelfIntegrity.CleanParticipant(main.Participant) : "-";
         Executors = r.Executors.Select(e => new ExecutorViewModel(e, Copy)).ToList();
         AllFindings = r.Findings.Select(f => new FindingViewModel(f)).ToList();
         if (AllFindings.Count > 0) AllFindings[0].IsExpanded = true;
@@ -56,6 +58,10 @@ internal sealed class ResultViewModel : Observable
     public string ReportFolder => _r.ReportPath is null ? "-"
         : _r.ReportPath.LastIndexOfAny(['\\', '/']) is var i and > 0 ? _r.ReportPath[..i] : "-";
     public bool ReportIncomplete => !_r.ReportComplete;
+    public string Participant { get; }
+    /// <summary>SHA-256 exe checker; versi pendek di layar, lengkap di tooltip dan laporan.</summary>
+    public string CheckerHash { get; } = SelfIntegrity.Sha256(Environment.ProcessPath) ?? "unreadable";
+    public string CheckerHashShort => CheckerHash.Length == 64 ? $"{CheckerHash[..8]}…{CheckerHash[^8..]}" : CheckerHash;
     public string StopReason => _r.StopReason;
 
     public IReadOnlyList<ExecutorViewModel> Executors { get; }

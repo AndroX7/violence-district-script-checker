@@ -24,6 +24,7 @@ internal static class Program
         public string? IndicatorsPath;
         public string? BaselinePath;
         public bool Yes;
+        public string? Participant;
         public bool Simulate;
         public bool Help;
         public bool ShowVersion;
@@ -64,8 +65,11 @@ internal static class Program
         Console.WriteLine("Laporan .txt dapat diedit pemilik PC dan bukan bukti yang tahan manipulasi.");
         if (!args.Yes && !Console.IsInputRedirected)
         {
-            Console.Write("Tekan Enter untuk mulai, atau Ctrl+C untuk batal... ");
-            if (Console.ReadLine() is null) return 1;
+            while (string.IsNullOrWhiteSpace(args.Participant))
+            {
+                Console.Write("Nama/username peserta (tanda setuju diperiksa), lalu Enter, atau Ctrl+C untuk batal: ");
+                if ((args.Participant = Console.ReadLine()) is null) return 1;
+            }
         }
 
         var tag = args.Simulate ? "SIMULASI" : null;
@@ -125,6 +129,7 @@ internal static class Program
                 Simulation = args.Simulate,
                 ToolVersion = Version,
                 BuildStatus = BuildStatus,
+                Participant = args.Participant,
             };
             using var session = new CheckerSession(options, platform, writer, Console.WriteLine);
             var result = await session.RunAsync(userCancel.Token);
@@ -204,6 +209,7 @@ internal static class Program
             PipeSource = new WinPipeSource(),
             UserFolderRoots = UserFolderRoots(),
             RobloxLogDirectories = [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Roblox", "logs")],
+            HostsFile = Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts"),
             SelfImage = Environment.ProcessPath,
             InstallDirectories = dirs,
             VersionRoots = roots,
@@ -270,6 +276,7 @@ internal static class Program
                 case "--indicators": a.IndicatorsPath = Next(); break;
                 case "--baseline": a.BaselinePath = Next(); break;
                 case "--yes" or "-y": a.Yes = true; break;
+                case "--participant": a.Participant = Next(); break;
                 case "--simulate": a.Simulate = true; break;
                 case "--validation-watch-dir": a.ValidationDirs.Add(Next()); break;
                 case "--version": a.ShowVersion = true; break;
@@ -306,7 +313,8 @@ internal static class Program
               --config <file>                  default: checker.config.json di samping exe
               --indicators <file>              default: indicators.json di samping exe
               --baseline <file>                baseline tepercaya opsional (lihat docs)
-              --yes                            jangan tunggu Enter sebelum mulai
+              --yes                            jangan tunggu konfirmasi sebelum mulai
+              --participant <nama>             nama/username peserta untuk laporan (tanpa ini akan ditanya)
               --simulate                       jalankan skenario sintetis berlabel SIMULASI
               --validation-watch-dir <folder>  VALIDASI: pantau folder uji milik tester (bukan instalasi Roblox)
               --version                        tampilkan versi dan status build

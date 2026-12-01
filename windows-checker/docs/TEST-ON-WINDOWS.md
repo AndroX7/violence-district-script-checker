@@ -66,5 +66,17 @@ Buka Command Prompt **as Administrator** di folder exe:
 - [ ] PC uji: jalankan script executor yang memanggil `print(identifyexecutor())` atau `loadstring(game:HttpGet("…"))` →
       muncul "Executor functions in Roblox log"; URL tampil di loader trail kalau executor-nya terdeteksi.
 
+## 9. Nama peserta, hash checker, file hosts
+- [ ] START SCAN tidak aktif sampai nama diisi **dan** kotak persetujuan dicentang. Nama berisi spasi saja tidak diterima.
+- [ ] Header hasil menampilkan **Player** = nama yang diketik, dan **Checker** = hash pendek. Arahkan mouse ke baris
+      Checker → tooltip berisi hash lengkap yang sama dengan `SHA256SUMS.txt` di zip.
+- [ ] Laporan `.txt` berisi baris `Peserta: …` dan `SHA-256 checker: …` (sama dengan `SHA256SUMS.txt`).
+- [ ] File hosts tanpa entri Roblox → tidak ada temuan hosts.
+- [ ] PC uji: tambahkan `0.0.0.0 setup.rbxcdn.com` ke `C:\Windows\System32\drivers\etc\hosts` (Notepad sebagai
+      Administrator), lalu scan → muncul "Roblox domains redirected in hosts file". **Hapus lagi baris itu** setelah tes,
+      karena Roblox tidak bisa update selama entri itu ada.
+- [ ] CLI: `start /wait VDIDChecker.exe --yes --participant Budi --duration 30s` → laporan berisi `Peserta: Budi`.
+      Tanpa `--yes` dan `--participant`, CLI menanyakan nama. Dengan `--yes` tanpa nama → `Peserta: tidak diisi`.
+
 ## Kirim balik
 Daftar poin yang gagal + screenshot + file laporan `.txt` (dan folder `_scripts` kalau ada).

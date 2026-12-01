@@ -24,6 +24,8 @@ public sealed class SessionOptions
     public bool Simulation { get; init; }
     public string ToolVersion { get; init; } = "0.0.0";
     public string BuildStatus { get; init; } = "";
+    /// <summary>Nama/username yang diketik peserta sebelum scan; sekaligus tanda persetujuan pemeriksaan.</summary>
+    public string? Participant { get; init; }
 }
 
 public enum Conclusion { IndicationsToReview, NoIndicatorsInScope, Incomplete }
@@ -317,6 +319,7 @@ public sealed class CheckerSession : IDisposable
         var now = DateTimeOffset.Now;
         Guard("code_integrity", () => { if (_cfg.EnvironmentChecks) env.CheckCodeIntegrity(now); });
         Guard("secure_boot", () => { if (_cfg.EnvironmentChecks) env.CheckSecureBoot(now); });
+        Guard("hosts_file", () => { if (_cfg.EnvironmentChecks) env.CheckHostsFile(now, _platform.HostsFile); });
         Guard("executor_folder_scan", () => { if (_cfg.EnvironmentChecks) env.ScanUserFolders(now, _platform.UserFolderRoots, ct); });
         Guard("execution_history", () => { if (_cfg.ExecutionHistory) env.ScanExecutionHistory(now, ct); });
     }
@@ -521,6 +524,8 @@ public sealed class CheckerSession : IDisposable
         [
             $"Versi checker: {_opt.ToolVersion}",
             $"Status build: {_opt.BuildStatus}",
+            $"SHA-256 checker: {SelfIntegrity.Sha256(_platform.SelfImage ?? Environment.ProcessPath) ?? "tidak terbaca"} (cocokkan dengan hash rilis resmi panitia)",
+            $"Peserta: {ParticipantText(_opt.Participant)}",
             $"Mulai: {Time.Iso(_start)}",
             $"Mode: {_opt.Mode}",
             $"Administrator: {(_platform.IsElevated ? "ya" : "tidak")}",
@@ -541,6 +546,7 @@ public sealed class CheckerSession : IDisposable
             "  (Mark-of-the-Web) dicatat untuk exe pelaku sinyal, tanpa query string. Judul jendela dan isi layar tidak diambil.",
             "  PENGECUALIAN: log client Roblox dibaca; yang dicatat HANYA baris yang menyebut fungsi khusus executor (dipotong 240 karakter)",
             "  (matikan dengan RobloxLogCheck=false).",
+            "  PENGECUALIAN: file hosts dibaca; yang dicatat HANYA entri untuk domain Roblox. Nama yang diisi peserta dicatat di laporan.",
             "  Checker tidak menghapus file, menutup aplikasi, mengubah registry, atau mematikan antivirus/anti-cheat.",
             "INTEGRITAS LAPORAN: file .txt lokal ini dapat diedit pemilik PC. Laporan ini BUKAN bukti yang tahan manipulasi.",
             "",
@@ -559,6 +565,10 @@ public sealed class CheckerSession : IDisposable
         _writer.Flush(toDisk: true);
     }
 
+    private static string ParticipantText(string? name) => SelfIntegrity.CleanParticipant(name) is { Length: > 0 } n
+        ? $"{n} (diisi peserta sebelum scan sebagai tanda persetujuan pemeriksaan)"
+        : "tidak diisi";
+
     public static IEnumerable<string> ScopeText(CheckerMode mode)
     {
         yield return "Basic: proses Roblox (PID+waktu mulai, parent, path), metadata & SHA-256 & tanda tangan executable/modul yang bisa diakses,";
@@ -569,7 +579,8 @@ public sealed class CheckerSession : IDisposable
             yield return "Advanced: metadata peta memori proses Roblox secara berkala dan terbatas (tanpa dump). ETW belum tersedia di versi ini.";
         yield return "Semua mode: sinyal executor tanpa nama program (koneksi localhost ke Roblox, folder autoexec/workspace, handle memori ke Roblox,";
         yield return "  overlay di atas Roblox termasuk jendela yang disembunyikan dari screenshot/share screen, proses unsigned/ter-pack), file asing";
-        yield return "  di folder Roblox, folder executor di folder pengguna, driver, Code Integrity, Secure Boot, named pipe, jejak eksekusi Windows";
+        yield return "  di folder Roblox, folder executor di folder pengguna, driver, Code Integrity, Secure Boot, entri domain Roblox di file hosts,";
+        yield return "  named pipe, jejak eksekusi Windows";
         yield return "  termasuk Prefetch (untuk executor yang sudah ditutup/dihapus sebelum pemeriksaan), log client Roblox (baris yang menyebut";
         yield return "  fungsi khusus executor),";
         yield return "  dan salinan file script dari folder executor yang terdeteksi. Script yang dikirim langsung ke memori Roblox tanpa file tidak terlihat.";

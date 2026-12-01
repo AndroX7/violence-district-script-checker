@@ -29,6 +29,7 @@ internal static class EventText
         [EventTypes.CodeIntegrityStatus] = "Windows code integrity weakened",
         [EventTypes.SecureBootStatus] = "Secure Boot status",
         [EventTypes.RobloxLogExecutorTrace] = "Executor functions in Roblox log",
+        [EventTypes.HostsRobloxEntry] = "Roblox domains redirected in hosts file",
         [EventTypes.FileCreated] = "File created in Roblox folder",
         [EventTypes.FileChanged] = "File changed in Roblox folder",
         [EventTypes.FileDeleted] = "File deleted in Roblox folder",
@@ -56,6 +57,7 @@ internal static class EventText
         [EventTypes.HistoricalExecution] = "A program that ran before is not proof it was used to cheat.",
         [EventTypes.SuspiciousDriver] = "Some hardware tools install unsigned drivers.",
         [EventTypes.RobloxLogExecutorTrace] = "Normal game scripts cannot call these functions. A game's anti-exploit script that prints them can.",
+        [EventTypes.HostsRobloxEntry] = "Leftovers from old tools or aggressive ad blockers can also add these entries.",
     };
 
     public static string Title(string eventType) =>
@@ -87,6 +89,8 @@ internal static class EventText
                     : $"Topmost transparent window owned by {actor ?? "another app"}";
             case EventTypes.RobloxLogExecutorTrace:
                 return $"{e.Get("apis")} · {ShortTime(e.Get("line_time"))} ({e.Get("log_file")})";
+            case EventTypes.HostsRobloxEntry:
+                return $"{e.Get("count")} entr{(e.Get("count") == "1" ? "y" : "ies")}: {e.Get("entries")}";
             case EventTypes.LocalIpcToRoblox:
                 return $"{actor ?? "A process"} talks to Roblox over localhost";
             case EventTypes.ExecutorFolderFound or EventTypes.ExecutorFolderPattern:

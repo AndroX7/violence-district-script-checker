@@ -60,6 +60,14 @@ Ditambahkan di Core, jadi berlaku juga untuk CLI. Detail aturan ada di [`RULES.m
 | **Log client Roblox** | "Executor functions in Roblox log". URL di baris log (mis. `loadstring(game:HttpGet("…"))`) ditambahkan ke **loader trail** executor. | Output/error script executor ikut tertulis di log Roblox, termasuk URL loader-nya. |
 | **Secure Boot** | Tidak tampil sebagai temuan (INFO, ada di laporan). | Konteks untuk status test-signing/driver. |
 
+## Nama peserta, hash checker, file hosts (1 Desember 2026)
+
+| Fitur | Tampil di GUI | Kenapa penting untuk turnamen |
+|---|---|---|
+| **Nama/username peserta** | Kotak "YOUR NAME / ROBLOX USERNAME" di Start, **terisi otomatis** dari username hasil `RobloxAccountProbe` (log login lokal Roblox) kalau terdeteksi; peserta tetap bisa menimpanya. START SCAN aktif hanya kalau nama terisi **dan** kotak persetujuan dicentang. Nama tampil di header hasil (**Player**) dan di laporan (`Peserta:`). Tetap terisi untuk Scan again. | Tanda persetujuan peserta, dan laporan langsung terhubung ke pemain. |
+| **Hash checker** | Baris **Checker** di header hasil (versi pendek, tooltip = hash lengkap). Hash lengkap juga ada di laporan. | Admin bisa memastikan pemain memakai exe resmi, bukan versi yang dimodifikasi. |
+| **File hosts** | "Roblox domains redirected in hosts file" di Needs explanation (REVIEW). | Domain Roblox yang diblokir/dialihkan dipakai untuk menahan update Roblox supaya executor tetap jalan. |
+
 ## Yang tidak berubah
 
 - **Logika deteksi tidak diubah oleh GUI** (pemeriksaan tambahan di atas ditambahkan di Core, terpisah dari UI). Proyek GUI me-*link* file sumber CLI (`Program.cs`, `Windows/`, `Native/`,

@@ -162,6 +162,12 @@
           <TextBlock Text="{Binding Error}" Foreground="#FF9DB0" FontSize="12.5" TextWrapping="Wrap"/>
         </Border>
 
+        <!-- nama peserta = tanda persetujuan -->
+        <StackPanel Spacing="8">
+          <TextBlock Classes="label" Text="YOUR NAME / ROBLOX USERNAME · AUTO-FILLED IF DETECTED"/>
+          <TextBox Classes="participant" Text="{Binding Participant}" MaxLength="64" Watermark="Type your name to confirm you agree to this scan"/>
+        </StackPanel>
+
         <!-- CTA -->
         <StackPanel Orientation="Horizontal" Spacing="18" Margin="0,4,0,0">
           <Button Classes="scan" Command="{Binding StartCommand}">

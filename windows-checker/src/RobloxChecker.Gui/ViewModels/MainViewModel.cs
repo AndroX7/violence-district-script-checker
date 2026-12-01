@@ -5,6 +5,7 @@ using System.Security.Principal;
 using Avalonia.Threading;
 using RobloxChecker.Core.Analysis;
 using RobloxChecker.Core.Config;
+using RobloxChecker.Core.Files;
 using RobloxChecker.Core.Model;
 using RobloxChecker.Core.Session;
 using RobloxChecker.Gui.Services;
@@ -46,6 +47,8 @@ internal sealed class MainViewModel : Observable
     private bool _robloxRunning;
     private string _robloxDetail = "Not running yet";
     private string _robloxAccount = "not detected";
+    private string _participant = "";
+    private bool _participantEdited;
     private string? _robloxId;
     private DateTimeOffset _scanStart;
     private DateTimeOffset? _scanEnd;
@@ -89,7 +92,7 @@ internal sealed class MainViewModel : Observable
             new StageViewModel("Correlate & build verdict"),
         ];
 
-        StartCommand = new RelayCommand(Start, () => Consent && Page == Page.Start);
+        StartCommand = new RelayCommand(Start, () => Consent && HasParticipant && Page == Page.Start);
         StopCommand = new RelayCommand(Stop, () => Page == Page.Scanning && !_stopRequested);
         CopyLogCommand = new RelayCommand(() => _ = CopyAsync(string.Join(Environment.NewLine, _allLog.Select(l => l.Copy))));
         SetLogFilterCommand = new RelayCommand(p => LogFilter = int.Parse(p as string ?? "0", CultureInfo.InvariantCulture));
@@ -152,6 +155,26 @@ internal sealed class MainViewModel : Observable
     public Task? ScanTask { get; private set; }
 
     // ---------- start ----------
+    /// <summary>Nama/username yang diketik peserta; dicatat di laporan sebagai tanda persetujuan. Tetap terisi untuk scan ulang.</summary>
+    public string Participant
+    {
+        get => _participant;
+        set
+        {
+            _participantEdited = true;
+            if (Set(ref _participant, value ?? "")) StartCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>Isi kotak nama dari username hasil probe, tapi jangan pernah menimpa yang sudah diketik peserta.</summary>
+    private void PrefillParticipant(string name)
+    {
+        if (_participantEdited || SelfIntegrity.CleanParticipant(_participant).Length > 0) return;
+        if (Set(ref _participant, name, nameof(Participant))) StartCommand.NotifyCanExecuteChanged();
+    }
+
+    public bool HasParticipant => SelfIntegrity.CleanParticipant(_participant).Length > 0;
+
     public bool Consent
     {
         get => _consent;
@@ -313,7 +336,7 @@ internal sealed class MainViewModel : Observable
         _flushTimer.Start();
 
         RaiseScanKind();
-        var runner = new ScanRunner(new ScanSettings(DefaultMode, RunningDuration));
+        var runner = new ScanRunner(new ScanSettings(DefaultMode, RunningDuration, SelfIntegrity.CleanParticipant(_participant)));
         runner.Log += l => _pending.Enqueue(new LogLineViewModel(l.Time, l.Level, l.Text, Severity.Info));
         runner.Event += OnEvent;
         _runner = runner;
@@ -632,6 +655,7 @@ internal sealed class MainViewModel : Observable
         {
             RobloxAccount = name is not null ? "@" + name : id is not null ? "detected" : "not detected";
             RobloxId = id;
+            if (name is not null) PrefillParticipant(name);
         });
     }
 

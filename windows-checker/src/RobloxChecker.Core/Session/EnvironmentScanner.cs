@@ -284,6 +284,57 @@ public sealed class EnvironmentScanner
         Publish(CodeIntegrityObservation(now, r.Value));
     }
 
+    private static readonly string[] RobloxDomains = ["roblox.com", "rbxcdn.com", "rbx.com", "robloxlabs.com", "roblox.cn", "rbxinfra.com"];
+    private const int MaxHostsEntries = 20;
+
+    /// <summary>
+    /// File hosts: entri yang mengarahkan domain Roblox ke alamat lain (termasuk 0.0.0.0 = blokir). Dipakai untuk menahan
+    /// update Roblox atau memutus endpoint. File tidak ada = normal, tidak dicatat. Entri lain di file tidak dicatat.
+    /// </summary>
+    public void CheckHostsFile(DateTimeOffset now, string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+        string[] lines;
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (fs.Length > 4 * 1024 * 1024) { Unavailable(now, "hosts_file", "file hosts lebih dari 4 MiB", "ReadFile"); return; }
+            using var reader = new StreamReader(fs);
+            lines = reader.ReadToEnd().Split('\n');
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Unavailable(now, "hosts_file", e.Message, "ReadFile");
+            return;
+        }
+        if (HostsObservation(now, lines) is { } o) Publish(o.With("path", path));
+    }
+
+    /// <summary>Null kalau tidak ada entri untuk domain Roblox.</summary>
+    public static Observation? HostsObservation(DateTimeOffset now, IEnumerable<string> lines)
+    {
+        var entries = new List<string>();
+        var total = 0;
+        foreach (var raw in lines)
+        {
+            var hash = raw.IndexOf('#');
+            var parts = (hash >= 0 ? raw[..hash] : raw).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) continue;
+            foreach (var host in parts.Skip(1))
+            {
+                var h = host.TrimEnd('.').ToLowerInvariant();
+                if (!RobloxDomains.Any(d => h == d || h.EndsWith("." + d, StringComparison.Ordinal))) continue;
+                total++;
+                if (entries.Count < MaxHostsEntries) entries.Add($"{h} → {parts[0]}");
+            }
+        }
+        if (total == 0) return null;
+        var o = new Observation { EventType = EventTypes.HostsRobloxEntry, Source = Source, EventTime = now, Category = EventCategory.Observation };
+        return o.With("entries", string.Join("; ", entries) + (total > entries.Count ? $" (+{total - entries.Count} lagi)" : ""))
+                .With("count", total.ToString(CultureInfo.InvariantCulture))
+                .With("note", "0.0.0.0/127.x = domain diblokir; alamat lain = domain dialihkan");
+    }
+
     /// <summary>Status Secure Boot hanya sebagai konteks (INFO); tanpa Secure Boot, bootkit/driver cheat lebih mudah dimuat.</summary>
     public void CheckSecureBoot(DateTimeOffset now)
     {

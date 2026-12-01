@@ -145,9 +145,11 @@
           </StackPanel>
           <Border Grid.Column="3" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="16,0,0,0" VerticalAlignment="Center">
             <StackPanel Spacing="4">
+              <TextBlock FontSize="12" Classes="muted" TextTrimming="CharacterEllipsis" MaxWidth="260" HorizontalAlignment="Left"><Run Text="Player "/><Run Text="{Binding Participant}" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Text}"/></TextBlock>
               <TextBlock FontSize="12" Classes="muted"><Run Text="Mode "/><Run Text="{Binding Mode}" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Text}"/></TextBlock>
               <TextBlock FontSize="12" Classes="muted"><Run Text="Report "/><Run Text="{Binding ReportId}" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Text}"/></TextBlock>
               <TextBlock FontSize="12" Classes="muted"><Run Text="Roblox "/><Run Text="{Binding RobloxSignature}" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Text}"/></TextBlock>
+              <TextBlock FontSize="12" Classes="muted" ToolTip.Tip="{Binding CheckerHash}"><Run Text="Checker "/><Run Text="{Binding CheckerHashShort}" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Text}"/></TextBlock>
               <TextBlock FontSize="12" Foreground="{StaticResource Bad}" IsVisible="{Binding ReportIncomplete}" Text="Report incomplete"/>
             </StackPanel>
           </Border>

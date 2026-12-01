@@ -159,6 +159,7 @@ public static class EventTypes
     public const string DriverChangeDuringSession = "DRIVER_CHANGE_DURING_SESSION";
     public const string CodeIntegrityStatus = "CODE_INTEGRITY_STATUS";
     public const string SecureBootStatus = "SECURE_BOOT_STATUS";
+    public const string HostsRobloxEntry = "HOSTS_ROBLOX_ENTRY";
     public const string ExecutorBehaviorSuspected = "EXECUTOR_BEHAVIOR_SUSPECTED";
     public const string ExecutorScriptCaptured = "EXECUTOR_SCRIPT_CAPTURED";
     public const string ExecutorScriptDeleted = "EXECUTOR_SCRIPT_DELETED";

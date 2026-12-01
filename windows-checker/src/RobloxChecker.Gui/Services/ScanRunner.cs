@@ -10,7 +10,7 @@ namespace RobloxChecker.Gui.Services;
 internal sealed record LogLine(DateTimeOffset Time, string Level, string Text, bool Strong = false);
 
 /// <summary>Duration null = Live monitoring: sesi berjalan sampai Stop (sama dengan CLI tanpa --duration).</summary>
-internal sealed record ScanSettings(CheckerMode Mode, TimeSpan? Duration);
+internal sealed record ScanSettings(CheckerMode Mode, TimeSpan? Duration, string? Participant = null);
 
 /// <summary>
 /// Menjalankan satu sesi CheckerSession persis seperti CLI (opsi, writer, dan platform yang sama), lalu membaca laporannya.
@@ -85,6 +85,7 @@ internal sealed class ScanRunner
                 Simulation = simulate,
                 ToolVersion = CliBridge.Version,
                 BuildStatus = CliBridge.BuildStatus,
+                Participant = _settings.Participant,
             };
             using var session = new CheckerSession(options, platform, writer, line => Emit("SYS", line));
             result = await Task.Run(() => session.RunAsync(_cts.Token)).ConfigureAwait(false);

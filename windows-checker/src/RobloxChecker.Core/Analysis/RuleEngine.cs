@@ -213,6 +213,12 @@ public sealed class RuleEngine
                     "script game biasa, jadi biasanya berarti script dijalankan lewat executor di akun/PC ini. Script anti-exploit game " +
                     "yang mencetak nama fungsi juga bisa memicunya; lihat excerpt dan waktunya.");
 
+            case EventTypes.HostsRobloxEntry:
+                return new Verdict(Severity.Review,
+                    $"File hosts mengalihkan atau memblokir domain Roblox ({o.Get("entries")}). Trik ini dipakai untuk menahan update " +
+                    "Roblox supaya executor tetap cocok dengan versinya, atau memutus endpoint tertentu. Software biasa hampir tidak " +
+                    "pernah mengubah entri domain Roblox; sisa tool lama atau pemblokir iklan agresif juga bisa.");
+
             case EventTypes.SecureBootStatus:
                 return new Verdict(Severity.Info, o.Get("secure_boot") == "on"
                     ? "Secure Boot aktif."

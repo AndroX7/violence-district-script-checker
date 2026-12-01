@@ -1,0 +1,16 @@
+{
+  "name": "vd-minimap",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$ignoreUnknownInstances": true,
+      "MinimapConfig": { "$path": "src/shared/MinimapConfig.luau" },
+      "MinimapScan": { "$path": "src/shared/MinimapScan.luau" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Minimap": { "$path": "src/client/Minimap.client.luau" }
+      }
+    }
+  }
+}

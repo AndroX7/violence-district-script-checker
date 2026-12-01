@@ -51,6 +51,11 @@ public class UiTests
             Assert.Equal(3, vm.Modes.Count);
 
             vm.Consent = true;
+            Assert.False(vm.StartCommand.CanExecute(null)); // nama peserta juga wajib
+            vm.Participant = "   ";
+            Assert.False(vm.StartCommand.CanExecute(null));
+            vm.Participant = "TesterVDID";
+            Assert.True(vm.StartCommand.CanExecute(null));
             await Pump(TimeSpan.FromMilliseconds(300));
             Capture(window, "01-start.png");
 
@@ -115,6 +120,7 @@ public class UiTests
             Assert.True(vm.Modes.Single(m => m.Kind == ScanKind.Live).IsSelected);
             Assert.False(vm.Modes.Single(m => m.Kind == ScanKind.Full).IsSelected);
             vm.Consent = true;
+            vm.Participant = "TesterVDID";
             await Pump(TimeSpan.FromMilliseconds(300));
             Capture(window, "08-start-live-selected.png");
 
@@ -177,6 +183,7 @@ public class UiTests
             var vm = (MainViewModel)window.DataContext!;
             vm.Modes.Single(m => m.Kind == ScanKind.Quick).SelectCommand.Execute(null);
             vm.Consent = true;
+            vm.Participant = "TesterVDID";
             vm.StartCommand.Execute(null);
             var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
             while (!vm.IsResult && DateTime.UtcNow < deadline) await Pump(TimeSpan.FromMilliseconds(250));

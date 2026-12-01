@@ -187,6 +187,8 @@ public sealed class PlatformServices
     public string? SelfImage { get; init; }
     /// <summary>Folder log client Roblox (%LOCALAPPDATA%\Roblox\logs). Hanya baris yang cocok fungsi khusus executor yang dicatat.</summary>
     public List<string> RobloxLogDirectories { get; init; } = [];
+    /// <summary>File hosts Windows (System32\drivers\etc\hosts). Hanya entri untuk domain Roblox yang dicatat.</summary>
+    public string? HostsFile { get; init; }
     public List<string> InstallDirectories { get; init; } = [];
     public List<string> VersionRoots { get; init; } = [];
     /// <summary>Folder uji tester (opsi --validation-watch-dir). Bukan instalasi Roblox.</summary>

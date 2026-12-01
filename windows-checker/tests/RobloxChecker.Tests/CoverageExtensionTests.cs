@@ -255,4 +255,57 @@ public class CoverageExtensionTests
         Assert.Null(RobloxLogScanner.LineTime("no timestamp here"));
         Assert.Equal("hi there", RobloxLogScanner.Message("2026-11-30T10:00:00.123Z,12.3,1a2b,6 [FLog::Output] hi there"));
     }
+
+    [Fact]
+    public void Hosts_entries_for_roblox_domains_are_review_and_others_ignored()
+    {
+        var now = DateTimeOffset.Now;
+        string[] lines =
+        [
+            "# 127.0.0.1 setup.rbxcdn.com   (komentar, diabaikan)",
+            "127.0.0.1 localhost",
+            "0.0.0.0 setup.rbxcdn.com clientsettings.roblox.com",
+            "10.1.2.3\tROBLOX.COM.",
+            "0.0.0.0 notroblox.com fakeroblox.com.evil",
+        ];
+        var o = EnvironmentScanner.HostsObservation(now, lines);
+        Assert.NotNull(o);
+        Assert.Equal(EventTypes.HostsRobloxEntry, o!.EventType);
+        Assert.Equal("3", o.Get("count"));
+        Assert.Contains("setup.rbxcdn.com → 0.0.0.0", o.Get("entries"));
+        Assert.Contains("roblox.com → 10.1.2.3", o.Get("entries"));
+        Assert.DoesNotContain("notroblox", o.Get("entries"));
+        Assert.Equal(Severity.Review, Rules.Classify(o).Severity);
+
+        Assert.Null(EnvironmentScanner.HostsObservation(now, ["127.0.0.1 localhost", "::1 localhost", ""]));
+    }
+
+    [Fact]
+    public void Hosts_file_check_reads_file_and_skips_missing_file()
+    {
+        using var dir = new TempDir();
+        var hosts = dir.File("hosts");
+        File.WriteAllText(hosts, "0.0.0.0 setup.rbxcdn.com\r\n");
+        var bus = new EventBus(64);
+        var env = new EnvironmentScanner(bus, new NullSignatureVerifier(), IndicatorSet.Empty, new CheckerConfig(), null, Matcher,
+            null, null, null, null, () => false);
+        env.CheckHostsFile(DateTimeOffset.Now, dir.File("tidak-ada"));
+        Assert.Empty(bus.DrainAll());
+        env.CheckHostsFile(DateTimeOffset.Now, hosts);
+        var o = Assert.Single(bus.DrainAll());
+        Assert.Equal(hosts, o.Get("path"));
+    }
+
+    [Fact]
+    public void Self_hash_and_participant_cleanup()
+    {
+        using var dir = new TempDir();
+        var exe = dir.File("checker.exe");
+        File.WriteAllText(exe, "abc");
+        Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", SelfIntegrity.Sha256(exe));
+        Assert.Null(SelfIntegrity.Sha256(null));
+        Assert.Equal("Budi", SelfIntegrity.CleanParticipant("  Budi\r\n"));
+        Assert.Equal("", SelfIntegrity.CleanParticipant(null));
+        Assert.Equal(64, SelfIntegrity.CleanParticipant(new string('x', 100)).Length);
+    }
 }
