@@ -286,6 +286,58 @@ internal static class NativeMethods
     public static extern int RtlDecompressBufferEx(ushort compressionFormat, byte[] uncompressedBuffer, uint uncompressedBufferSize,
         byte[] compressedBuffer, uint compressedBufferSize, out uint finalUncompressedSize, byte[] workSpace);
 
+    // ---- Thread: alamat awal (Win32StartAddress) tanpa membaca memori ----
+    public const uint TH32CS_SNAPTHREAD = 0x00000004;
+    public const uint THREAD_QUERY_INFORMATION = 0x0040;
+    public const uint THREAD_QUERY_LIMITED_INFORMATION = 0x0800;
+    public const int ThreadQuerySetWin32StartAddress = 9;
+    public const int STATUS_ACCESS_DENIED = unchecked((int)0xC0000022);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct THREADENTRY32
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ThreadID;
+        public uint th32OwnerProcessID;
+        public int tpBasePri;
+        public int tpDeltaPri;
+        public uint dwFlags;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool Thread32First(SafeFileHandle hSnapshot, ref THREADENTRY32 lpte);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool Thread32Next(SafeFileHandle hSnapshot, ref THREADENTRY32 lpte);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern SafeFileHandle OpenThread(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwThreadId);
+
+    [DllImport("ntdll.dll")]
+    public static extern int NtQueryInformationThread(SafeFileHandle threadHandle, int threadInformationClass, out IntPtr threadInformation,
+        int threadInformationLength, out int returnLength);
+
+    // ---- Proxy WinHTTP default (netsh winhttp) ----
+    public const uint WINHTTP_ACCESS_TYPE_NAMED_PROXY = 3;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WINHTTP_PROXY_INFO
+    {
+        public uint dwAccessType;
+        public IntPtr lpszProxy;
+        public IntPtr lpszProxyBypass;
+    }
+
+    [DllImport("winhttp.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool WinHttpGetDefaultProxyConfiguration(ref WINHTTP_PROXY_INFO pProxyInfo);
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GlobalFree(IntPtr hMem);
+
     // ---- Known folder (UserAssist menyimpan path relatif ke GUID known folder) ----
     [DllImport("shell32.dll")]
     public static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid rfid, uint dwFlags, IntPtr hToken, out IntPtr ppszPath);

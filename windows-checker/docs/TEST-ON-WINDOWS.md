@@ -78,5 +78,25 @@ Buka Command Prompt **as Administrator** di folder exe:
 - [ ] CLI: `start /wait VDIDChecker.exe --yes --participant Budi --duration 30s` → laporan berisi `Peserta: Budi`.
       Tanpa `--yes` dan `--participant`, CLI menanyakan nama. Dengan `--yes` tanpa nama → `Peserta: tidak diisi`.
 
+## 10. Thread, jaringan, pipe, heartbeat
+- [ ] Bagian FITUR di akhir laporan: `thread_start: active`, `network_checks: active`, `pipe_attribution: active`, `stall_watch: active`.
+- [ ] PC bersih, Roblox berjalan, Full Scan: catat jumlah `ROBLOX_THREAD_UNBACKED_START` (idealnya 0). Kalau muncul di PC
+      bersih, kirim baris lengkapnya (`region_type`, `protect`, `thread_count`): itu false positive dari Hyperion yang
+      perlu dikecualikan. Kalau ada `CHECK_UNAVAILABLE thread_start`, catat `api` dan `win32_error`.
+- [ ] PC uji: executor internal (manual map), inject, lalu **tutup injector-nya**, baru Full Scan → muncul "Roblox thread
+      running from injected memory".
+- [ ] Ringkasan berisi baris `Alamat awal thread Roblox: scan berhasil N…` dan `Jaringan: proxy …`.
+- [ ] PC uji: jalankan Fiddler Classic (Capture Traffic aktif) → muncul "System proxy points to this PC" dengan
+      `listener_image` Fiddler.exe, dan "HTTPS interception certificate" kalau HTTPS decryption pernah dinyalakan.
+      Matikan Fiddler setelah tes.
+- [ ] PC uji: jalankan clumsy (WinDivert) saat Live monitoring → muncul "Packet control driver (lag switch)" dengan
+      `when=dimuat selama sesi`.
+- [ ] VPN aktif (mis. WireGuard/Radmin) → `VPN_ADAPTER_PRESENT` ada di laporan sebagai INFO, tidak menjadi temuan.
+- [ ] Layar scanning: baris hijau `● Checker alive · last check …s ago` bertambah tiap detik.
+- [ ] PC uji: di Resource Monitor (resmon) → CPU → klik kanan VDIDChecker.exe → **Suspend Process**, tunggu 40 dtk,
+      **Resume**. Jam di title bar ikut berhenti (seluruh proses dibekukan). Hasil akhir berisi "Checker paused during
+      scan", tile **Checker uptime** REVIEW, kesimpulan "tidak lengkap".
+- [ ] Hasil Live monitoring: tile **Checker uptime** menampilkan `Roblox watched m:ss` yang masuk akal.
+
 ## Kirim balik
 Daftar poin yang gagal + screenshot + file laporan `.txt` (dan folder `_scripts` kalau ada).

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Obfuscation RobloxChecker.Core saat rilis. Dijalankan dari dalam folder publish (InPath="."), tempat semua
+     dependency tersedia untuk resolusi referensi. Hanya member internal/private yang disamarkan; API publik dan
+     model config JSON (namespace Config) dipertahankan utuh. Lihat build-gui-release.sh. -->
+<Obfuscator>
+  <Var name="InPath" value="." />
+  <Var name="OutPath" value="./obf-out" />
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="RenameProperties" value="false" />
+  <Var name="RenameEvents" value="false" />
+  <Var name="RenameFields" value="true" />
+  <Var name="ReuseNames" value="true" />
+  <Var name="UseUnicodeNames" value="false" />
+  <Var name="HideStrings" value="false" />
+  <Var name="OptimizeMethods" value="true" />
+  <Var name="SuppressIldasm" value="true" />
+  <Module file="$(InPath)/RobloxChecker.Core.dll">
+    <SkipNamespace name="RobloxChecker.Core.Config" />
+  </Module>
+</Obfuscator>

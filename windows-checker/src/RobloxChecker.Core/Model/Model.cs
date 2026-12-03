@@ -163,4 +163,16 @@ public static class EventTypes
     public const string ExecutorBehaviorSuspected = "EXECUTOR_BEHAVIOR_SUSPECTED";
     public const string ExecutorScriptCaptured = "EXECUTOR_SCRIPT_CAPTURED";
     public const string ExecutorScriptDeleted = "EXECUTOR_SCRIPT_DELETED";
+    public const string RobloxThreadUnbackedStart = "ROBLOX_THREAD_UNBACKED_START";
+    public const string PipeNearNewProcess = "PIPE_NEAR_NEW_PROCESS";
+
+    // Manipulasi jaringan / lalu lintas ke Roblox.
+    public const string SystemProxyConfigured = "SYSTEM_PROXY_CONFIGURED";
+    public const string InterceptionRootCert = "INTERCEPTION_ROOT_CERT";
+    public const string NetworkTrafficTool = "NETWORK_TRAFFIC_TOOL";
+    public const string VpnAdapterPresent = "VPN_ADAPTER_PRESENT";
+
+    // Kesehatan checker sendiri.
+    public const string CheckerStalled = "CHECKER_STALLED";
+    public const string SessionCoverage = "SESSION_COVERAGE";
 }

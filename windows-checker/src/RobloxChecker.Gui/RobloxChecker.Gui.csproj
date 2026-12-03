@@ -55,4 +55,29 @@
   <ItemGroup>
     <InternalsVisibleTo Include="RobloxChecker.Gui.Tests" />
   </ItemGroup>
+
+  <!--
+    Obfuscation RobloxChecker.Core, hanya saat dijalankan dengan -p:Obfuscate=true (dipakai build-gui-release.sh).
+    Dijalankan setelah semua file di-stage ke folder publish tapi SEBELUM dibungkus jadi single-file, supaya Core yang
+    disamarkan ikut ke dalam exe. Hanya member internal/private yang diubah namanya; API publik & model config dipertahankan
+    (lihat build/obfuscar.release.xml). Test suite tetap dijalankan terhadap build bersih sebelum langkah ini.
+  -->
+  <PropertyGroup>
+    <ObfDotnet Condition="'$(ObfDotnet)' == ''">dotnet</ObfDotnet>
+  </PropertyGroup>
+  <Target Name="ObfuscateCore" BeforeTargets="GenerateSingleFileBundle" Condition="'$(Obfuscate)' == 'true'">
+    <ItemGroup>
+      <_CoreToObf Include="@(FilesToBundle)" Condition="$([System.String]::Copy('%(FilesToBundle.Identity)').EndsWith('RobloxChecker.Core.dll'))" />
+    </ItemGroup>
+    <Error Condition="'@(_CoreToObf)' == ''" Text="ObfuscateCore: RobloxChecker.Core.dll tidak ditemukan di FilesToBundle." />
+    <PropertyGroup>
+      <_CoreDir>%(_CoreToObf.RootDir)%(_CoreToObf.Directory)</_CoreDir>
+    </PropertyGroup>
+    <Message Importance="high" Text="ObfuscateCore: menyamarkan RobloxChecker.Core.dll di $(_CoreDir)" />
+    <Exec WorkingDirectory="$(_CoreDir)"
+          Command="&quot;$(ObfDotnet)&quot; obfuscar.console &quot;$(MSBuildThisFileDirectory)..\..\build\obfuscar.release.xml&quot;" />
+    <Copy SourceFiles="$(_CoreDir)obf-out\RobloxChecker.Core.dll"
+          DestinationFiles="$(_CoreDir)RobloxChecker.Core.dll" OverwriteReadOnlyFiles="true" />
+    <RemoveDir Directories="$(_CoreDir)obf-out" />
+  </Target>
 </Project>

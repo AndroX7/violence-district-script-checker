@@ -24,6 +24,10 @@ internal static class Brushes
 
     public static readonly IValueConverter WarnWhenTrue = new FuncValueConverter<bool, IBrush>(b => b ? Warn : Muted);
 
+    /// <summary>Heartbeat engine scan: hijau saat hidup, merah saat macet.</summary>
+    public static readonly IValueConverter BadWhenTrueElseOk =
+        new FuncValueConverter<bool, IBrush>(b => b ? new SolidColorBrush(Color.Parse("#FF4D6D")) : new SolidColorBrush(Color.Parse("#24E39C")));
+
     private static readonly IBrush Bad = new SolidColorBrush(Color.Parse("#FF4D6D"));
     private static readonly IBrush Ok = new SolidColorBrush(Color.Parse("#24E39C"));
     private static readonly IBrush Off = new SolidColorBrush(Color.Parse("#26344A"));

@@ -13,11 +13,13 @@ namespace RobloxChecker.Core.Analysis;
 ///   U  overlay di atas Roblox dari proses yang tanda tangannya tidak Valid (OVERLAY_OVER_ROBLOX)
 ///   H  U yang juga disembunyikan dari screenshot/share screen (capture_hidden=yes). Bukan kategori perilaku baru (jendela yang
 ///      sama), tapi cukup untuk REVIEW sendiri: overlay sah tidak punya alasan bersembunyi dari rekaman.
+///   P  named pipe baru yang muncul berdekatan dengan proses unsigned baru ini (PIPE_NEAR_NEW_PROCESS, pengaitan berdasarkan
+///      waktu). Dihitung sebagai kategori IPC, tapi tidak pernah cukup untuk HIGH karena pemilik pipe tidak dipastikan.
 ///   C  provenance mencurigakan: UNSIGNED_USER_PROCESS, atau EXECUTABLE_PROVENANCE suspicious=yes (unsigned/ter-pack).
 ///      Tidak pernah dihitung sendirian, hanya menguatkan D/E/U.
-/// Kategori perilaku independen: Akses (D atau E), IPC (A), Folder (B), UI (U).
+/// Kategori perilaku independen: Akses (D atau E), IPC (A, atau P), Folder (B), UI (U).
 /// Aturan EXECUTOR_BEHAVIOR_SUSPECTED:
-///   D + ≥1 kategori perilaku lain              → HIGH
+///   D + ≥1 kategori perilaku lain (tanpa P)    → HIGH
 ///   ≥2 kategori perilaku (mis. A+B, E+U, E+A)  → REVIEW (keyakinan tinggi)
 ///   D/E/U + C                                  → REVIEW (pola executor external/ESP: proses unsigned/ter-pack di memori/layar Roblox)
 ///   H                                          → REVIEW (ESP yang disembunyikan dari share screen)
@@ -27,7 +29,7 @@ namespace RobloxChecker.Core.Analysis;
 public sealed class ExecutorCorrelator
 {
     [Flags]
-    private enum Sig { None = 0, A = 1, B = 2, C = 4, D = 8, E = 16, U = 32, H = 64 }
+    private enum Sig { None = 0, A = 1, B = 2, C = 4, D = 8, E = 16, U = 32, H = 64, P = 128 }
 
     private sealed class Actor
     {
@@ -56,6 +58,7 @@ public sealed class ExecutorCorrelator
         var sig = o.EventType switch
         {
             EventTypes.LocalIpcToRoblox => Sig.A,
+            EventTypes.PipeNearNewProcess => Sig.P,
             EventTypes.ExecutorFolderPattern => Sig.B,
             EventTypes.UnsignedUserProcess => Sig.C,
             EventTypes.ExecutableProvenance when o.Get("suspicious") == "yes" => Sig.C,
@@ -105,6 +108,7 @@ public sealed class ExecutorCorrelator
         f.With("level", level == 2 ? "high" : "review")
          .With("signals", Describe(a.Signals))
          .With("ipc_event", a.EventIds.GetValueOrDefault(Sig.A))
+         .With("pipe_event", a.EventIds.GetValueOrDefault(Sig.P))
          .With("folder_pattern_event", a.EventIds.GetValueOrDefault(Sig.B))
          .With("write_access_event", a.EventIds.GetValueOrDefault(Sig.D))
          .With("read_handle_event", a.EventIds.GetValueOrDefault(Sig.E))
@@ -122,8 +126,9 @@ public sealed class ExecutorCorrelator
     {
         var d = s.HasFlag(Sig.D);
         var access = d || s.HasFlag(Sig.E);
-        var behaviors = (access ? 1 : 0) + (s.HasFlag(Sig.A) ? 1 : 0) + (s.HasFlag(Sig.B) ? 1 : 0) + (s.HasFlag(Sig.U) ? 1 : 0);
-        if (d && behaviors >= 2) return 2;
+        var strong = (access ? 1 : 0) + (s.HasFlag(Sig.A) ? 1 : 0) + (s.HasFlag(Sig.B) ? 1 : 0) + (s.HasFlag(Sig.U) ? 1 : 0);
+        var behaviors = strong + (s.HasFlag(Sig.P) && !s.HasFlag(Sig.A) ? 1 : 0);
+        if (d && strong >= 2) return 2;
         if (behaviors >= 2) return 1;
         if ((access || s.HasFlag(Sig.U)) && s.HasFlag(Sig.C)) return 1;
         if (s.HasFlag(Sig.H)) return 1;
@@ -134,6 +139,7 @@ public sealed class ExecutorCorrelator
     {
         var parts = new List<string>(6);
         if (s.HasFlag(Sig.A)) parts.Add("A:koneksi localhost ke Roblox");
+        if (s.HasFlag(Sig.P)) parts.Add("P:named pipe baru saat proses ini muncul");
         if (s.HasFlag(Sig.B)) parts.Add("B:pola folder executor");
         if (s.HasFlag(Sig.D)) parts.Add("D:akses tulis/thread ke Roblox");
         if (s.HasFlag(Sig.E)) parts.Add("E:handle baca memori Roblox");

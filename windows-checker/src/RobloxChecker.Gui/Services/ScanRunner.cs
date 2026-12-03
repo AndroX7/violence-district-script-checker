@@ -20,6 +20,7 @@ internal sealed class ScanRunner
 {
     private readonly ScanSettings _settings;
     private CancellationTokenSource? _cts;
+    private volatile CheckerSession? _session;
 
     public ScanRunner(ScanSettings settings) => _settings = settings;
 
@@ -36,6 +37,10 @@ internal sealed class ScanRunner
     public string? ReportPath { get; private set; }
 
     public void Stop() => _cts?.Cancel();
+
+    /// <summary>Heartbeat engine scan (bukan UI): putaran pemeriksaan terakhir, jumlah putaran, dan batas macet. Null sebelum sesi mulai.</summary>
+    public (DateTimeOffset? Last, long Cycles, TimeSpan StallThreshold)? Heartbeat =>
+        _session is { } s ? (s.LastCycle, s.Cycles, s.StallThreshold) : null;
 
     public async Task<ScanResult> RunAsync()
     {
@@ -88,10 +93,12 @@ internal sealed class ScanRunner
                 Participant = _settings.Participant,
             };
             using var session = new CheckerSession(options, platform, writer, line => Emit("SYS", line));
+            _session = session;
             result = await Task.Run(() => session.RunAsync(_cts.Token)).ConfigureAwait(false);
         }
         finally
         {
+            _session = null;
             writer.Dispose();
             if (writer.Failed) Emit("ERROR", "Report could not be written: " + writer.FailureReason);
             await tailCts.CancelAsync().ConfigureAwait(false);

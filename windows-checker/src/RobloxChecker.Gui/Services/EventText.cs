@@ -44,6 +44,14 @@ internal static class EventText
         [EventTypes.AutorunRelated] = "Startup entry related to a finding",
         [EventTypes.MemoryMapSummary] = "Roblox memory layout",
         ["INTEGRITY_MISMATCH"] = "Roblox file differs from trusted baseline",
+        [EventTypes.RobloxThreadUnbackedStart] = "Roblox thread running from injected memory",
+        [EventTypes.PipeNearNewProcess] = "Named pipe from a new program",
+        [EventTypes.SystemProxyConfigured] = "System proxy points to this PC",
+        [EventTypes.InterceptionRootCert] = "HTTPS interception certificate",
+        [EventTypes.NetworkTrafficTool] = "Packet control driver (lag switch)",
+        [EventTypes.VpnAdapterPresent] = "VPN adapter active",
+        [EventTypes.CheckerStalled] = "Checker paused during scan",
+        [EventTypes.SessionCoverage] = "Scan coverage",
     };
 
     private static readonly Dictionary<string, string> Hints = new(StringComparer.Ordinal)
@@ -58,6 +66,11 @@ internal static class EventText
         [EventTypes.SuspiciousDriver] = "Some hardware tools install unsigned drivers.",
         [EventTypes.RobloxLogExecutorTrace] = "Normal game scripts cannot call these functions. A game's anti-exploit script that prints them can.",
         [EventTypes.HostsRobloxEntry] = "Leftovers from old tools or aggressive ad blockers can also add these entries.",
+        [EventTypes.RobloxThreadUnbackedStart] = "Roblox's own anti-cheat or an overlay can also run code from memory. Not yet measured on real PCs.",
+        [EventTypes.SystemProxyConfigured] = "Web developers and some antivirus tools also run a local proxy.",
+        [EventTypes.InterceptionRootCert] = "Web developers install these too; an old certificate does not mean the tool is running.",
+        [EventTypes.NetworkTrafficTool] = "Bandwidth limiters and network tools use the same drivers.",
+        [EventTypes.CheckerStalled] = "Sleep/hibernate or an extremely busy PC can also pause the checker.",
     };
 
     public static string Title(string eventType) =>
@@ -99,6 +112,22 @@ internal static class EventText
                 return $"{e.Get("relative") ?? FileName(e.Get("path"))} in {e.Get("executor_root")}";
             case EventTypes.HistoricalExecution:
                 return $"{FileName(e.Get("path"))} · last run {ShortTime(e.Get("last_run"))} ({e.Get("sources")})";
+            case EventTypes.RobloxThreadUnbackedStart:
+                return $"{e.Get("thread_count")} thread(s) start in {e.Get("region_type")} memory at {e.Get("allocation_base") ?? e.Get("start_address")}";
+            case EventTypes.PipeNearNewProcess:
+                return $"{e.Get("pipes")} · {e.Get("name") ?? e.Get("candidates")}";
+            case EventTypes.SystemProxyConfigured:
+                return $"{e.Get("scope")}: {e.Get("endpoints") ?? e.Get("pac")}" +
+                       (FileName(e.Get("listener_image")) is { } l ? $" · served by {l}" : "");
+            case EventTypes.InterceptionRootCert:
+                return $"{e.Get("subject")} ({e.Get("store")})";
+            case EventTypes.NetworkTrafficTool:
+                return $"{e.Get("tool")} driver '{e.Get("driver")}' · {(e.Get("when")?.StartsWith("dimuat", StringComparison.Ordinal) == true ? "loaded during scan" : "active at start")}";
+            case EventTypes.VpnAdapterPresent:
+                return e.Get("adapters") ?? "VPN";
+            case EventTypes.CheckerStalled:
+                return $"No checks for {e.Get("gap_seconds")}s ({ShortTime(e.Get("from"))} → {ShortTime(e.Get("to"))})" +
+                       (e.Get("roblox_running") == "yes" ? " while Roblox was running" : "");
             case EventTypes.UnsignedUserProcess:
                 return $"{e.Get("name") ?? FileName(e.Get("actor_image"))} · signature {e.Get("signature") ?? "none"}";
         }

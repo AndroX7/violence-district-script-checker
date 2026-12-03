@@ -58,6 +58,8 @@ internal sealed class MainViewModel : Observable
     private int _logFilter;
     private bool _autoScroll = true;
     private bool _stopRequested;
+    private string _heartbeatText = "";
+    private bool _heartbeatStale;
     private bool _isPrivacyOpen;
     private string _statusText = "Ready";
     private string _error = "";
@@ -243,6 +245,37 @@ internal sealed class MainViewModel : Observable
             if (left <= TimeSpan.Zero) return "Almost done · finishing the report";
             return $"About {Format(left)} left · keep playing normally";
         }
+    }
+
+    // ---------- heartbeat engine scan ----------
+    /// <summary>
+    /// Bukti untuk admin bahwa pemeriksaannya sendiri hidup, bukan hanya jendelanya: jam UI tetap jalan walau thread scan
+    /// dibekukan, jadi yang ditampilkan adalah waktu putaran pemeriksaan terakhir dari CheckerSession.
+    /// </summary>
+    public string HeartbeatText { get => _heartbeatText; private set => Set(ref _heartbeatText, value); }
+    public bool HeartbeatStale { get => _heartbeatStale; private set => Set(ref _heartbeatStale, value); }
+
+    private void UpdateHeartbeat(DateTimeOffset now)
+    {
+        if (_runner?.Heartbeat is not { } hb || _stopRequested)
+        {
+            HeartbeatText = _stopRequested ? "" : "Checker engine starting…";
+            HeartbeatStale = false;
+            return;
+        }
+        if (hb.Last is not { } last)
+        {
+            HeartbeatText = "Checker engine starting…";
+            HeartbeatStale = false;
+            return;
+        }
+        var ago = now - last;
+        var seconds = Math.Max(0, (int)ago.TotalSeconds);
+        var checks = hb.Cycles.ToString("N0", CultureInfo.InvariantCulture);
+        HeartbeatStale = ago > hb.StallThreshold;
+        HeartbeatText = HeartbeatStale
+            ? $"● CHECKER NOT RESPONDING · last check {seconds}s ago · {checks} checks"
+            : $"● Checker alive · last check {seconds}s ago · {checks} checks";
     }
 
     // ---------- live HIGH banner ----------
@@ -624,7 +657,11 @@ internal sealed class MainViewModel : Observable
         var now = DateTimeOffset.Now;
         Clock = now.ToString("dd MMM yyyy · HH:mm:ss", CultureInfo.InvariantCulture) + " · UTC" + now.ToString("zzz", CultureInfo.InvariantCulture);
         if (Page == Page.Start && ++_clockTick % 3 == 0) RefreshRoblox();
-        if (Page == Page.Scanning) UpdateStages();
+        if (Page == Page.Scanning)
+        {
+            UpdateStages();
+            UpdateHeartbeat(now);
+        }
     }
 
     private void RefreshRoblox()

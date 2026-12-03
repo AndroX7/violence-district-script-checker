@@ -24,6 +24,7 @@ internal static partial class ResultBuilder
         EventTypes.LocalIpcToRoblox, EventTypes.ProcessHandleToRoblox, EventTypes.OverlayOverRoblox,
         EventTypes.UnsignedUserProcess, EventTypes.ExecutableProvenance, EventTypes.RemoteThreadObserved,
         EventTypes.ProcessAccessObserved, EventTypes.HistoricalExecution, EventTypes.ExecutorScriptDeleted,
+        EventTypes.PipeNearNewProcess,
     };
 
     [GeneratedRegex(@"https?://[^\s""'`<>\)\]\}⏎]+", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
@@ -441,7 +442,11 @@ internal static partial class ResultBuilder
         var memoryTypes = new HashSet<string>(StringComparer.Ordinal)
         {
             EventTypes.ProcessHandleToRoblox, EventTypes.ProcessAccessObserved, EventTypes.RemoteThreadObserved,
-            EventTypes.SuspectedInjection, EventTypes.ImageLoadObserved,
+            EventTypes.SuspectedInjection, EventTypes.ImageLoadObserved, EventTypes.RobloxThreadUnbackedStart,
+        };
+        var networkTypes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            EventTypes.HostsRobloxEntry, EventTypes.SystemProxyConfigured, EventTypes.InterceptionRootCert, EventTypes.NetworkTrafficTool,
         };
         var driverTypes = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -450,8 +455,9 @@ internal static partial class ResultBuilder
         var liveTypes = new HashSet<string>(StringComparer.Ordinal)
         {
             EventTypes.LocalIpcToRoblox, EventTypes.UnsignedUserProcess, EventTypes.ExecutorBehaviorSuspected,
-            EventTypes.PipeCreated, EventTypes.PipeConnected, EventTypes.ProcessCreateObserved,
+            EventTypes.PipeCreated, EventTypes.PipeConnected, EventTypes.ProcessCreateObserved, EventTypes.PipeNearNewProcess,
         };
+        var coverage = events.LastOrDefault(e => e.EventType == EventTypes.SessionCoverage);
 
         return
         [
@@ -473,8 +479,28 @@ internal static partial class ResultBuilder
                 "No executor launched recently", "{n} entr(ies)", ["execution_history"]),
             Tile("live", "Live monitoring", Count(e => liveTypes.Contains(e.EventType)),
                 "No injection pattern during scan", "{n} finding(s)", []),
+            Tile("network", "Network", Count(e => networkTypes.Contains(e.EventType)),
+                "No proxy, interception or lag tool", "{n} finding(s)", ["network_checks"]),
+            UptimeTile(Count(e => e.EventType == EventTypes.CheckerStalled), coverage),
         ];
     }
+
+    /// <summary>Checker tidak pernah berhenti + berapa lama Roblox benar-benar dipantau (SESSION_COVERAGE).</summary>
+    private static CheckTile UptimeTile(int stalls, ReportEvent? coverage)
+    {
+        if (stalls > 0) return new CheckTile("uptime", "Checker uptime", CheckState.Flag, $"Paused {stalls}x during the scan");
+        var watched = long.TryParse(coverage?.Get("roblox_watched_seconds"), NumberStyles.None, CultureInfo.InvariantCulture, out var w) ? w : -1;
+        var detail = watched switch
+        {
+            < 0 => "Never paused",
+            0 => "Never paused · Roblox not watched",
+            _ => $"Never paused · Roblox watched {FormatSeconds(watched)}",
+        };
+        return new CheckTile("uptime", "Checker uptime", CheckState.Pass, detail);
+    }
+
+    internal static string FormatSeconds(long seconds) =>
+        seconds >= 3600 ? $"{seconds / 3600}h {seconds % 3600 / 60:00}m" : $"{seconds / 60}:{seconds % 60:00}";
 
     private static (string Text, bool Ok) RobloxSignature(IReadOnlyList<ReportEvent> events)
     {

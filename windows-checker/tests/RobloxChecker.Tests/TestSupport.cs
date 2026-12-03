@@ -21,7 +21,15 @@ internal sealed class FakeProcessSource : IProcessSource
 {
     public List<RawProcess> Processes { get; } = [];
     public bool Throw { get; set; }
-    public IReadOnlyList<RawProcess> Snapshot() => Throw ? throw new InvalidOperationException("SIMULASI snapshot gagal") : Processes.ToList();
+    /// <summary>Jeda sintetis per panggilan ke-n (meniru thread checker yang dibekukan).</summary>
+    public Func<int, TimeSpan>? DelayOnCall { get; set; }
+    private int _calls;
+
+    public IReadOnlyList<RawProcess> Snapshot()
+    {
+        if (DelayOnCall?.Invoke(++_calls) is { } d && d > TimeSpan.Zero) Thread.Sleep(d);
+        return Throw ? throw new InvalidOperationException("SIMULASI snapshot gagal") : Processes.ToList();
+    }
 }
 
 internal sealed class FakeInspector : IProcessInspector
@@ -40,6 +48,14 @@ internal sealed class FakeInspector : IProcessInspector
 
     public ProbeResult<MemoryMapSummary> GetMemoryMap(int pid, int maxRegions, TimeSpan budget, CancellationToken ct) =>
         ProbeResult<MemoryMapSummary>.Fail(ProbeStatus.AccessDenied, "SIMULASI");
+
+    public ProbeStatus ThreadStatus { get; set; } = ProbeStatus.Unavailable;
+    public List<ThreadStartInfo> Threads { get; } = [];
+
+    public ProbeResult<IReadOnlyList<ThreadStartInfo>> GetThreadStarts(int pid, int maxThreads) =>
+        ThreadStatus == ProbeStatus.Ok
+            ? ProbeResult<IReadOnlyList<ThreadStartInfo>>.Ok(Threads.ToList())
+            : ProbeResult<IReadOnlyList<ThreadStartInfo>>.Fail(ThreadStatus, "SIMULASI akses thread ditolak", "OpenThread(THREAD_QUERY_LIMITED_INFORMATION)", 5);
 }
 
 /// <summary>Sumber live yang menyuntikkan observasi sintetis lewat callback.</summary>

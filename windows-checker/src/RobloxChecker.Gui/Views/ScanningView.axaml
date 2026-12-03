@@ -46,6 +46,8 @@
             </Panel>
             <TextBlock HorizontalAlignment="Center" FontSize="16" FontWeight="ExtraBold" Text="{Binding PhaseTitle}"/>
             <TextBlock HorizontalAlignment="Center" Classes="muted" FontSize="12.5" Margin="0,-6,0,0" Text="{Binding RemainingText}"/>
+            <TextBlock HorizontalAlignment="Center" Classes="mono" FontSize="11.5" Margin="0,-4,0,0" Text="{Binding HeartbeatText}"
+                       Foreground="{Binding HeartbeatStale, Converter={x:Static v:Brushes.BadWhenTrueElseOk}}"/>
           </StackPanel>
         </Border>
 
