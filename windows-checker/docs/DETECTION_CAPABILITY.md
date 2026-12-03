@@ -32,6 +32,11 @@ berfungsi, apa syaratnya, dan apa yang tidak bisa dideteksi.
 | `CODE_INTEGRITY_STATUS` | REVIEW / INFO | Basic, tanpa admin | Test-signing, debug kernel, atau Code Integrity mati. |
 | `EXECUTOR_BEHAVIOR_SUSPECTED` D + A/B/U | HIGH | Basic (D dari tabel handle) atau Enhanced + Sysmon event 10/8 | |
 | Salinan isi script di folder executor (autoexec, scripts, workspace, tab tersimpan, file sementara) | REVIEW / INFO | Basic, setelah pola folder B cocok | Script yang dikirim langsung ke memori Roblox tanpa file tidak terlihat. |
+| `ROBLOX_THREAD_UNBACKED_START` (thread Roblox yang mulai di memori tanpa file modul) | REVIEW | Basic, jika `OpenThread`/`NtQueryInformationThread` diizinkan; tipe region butuh `PROCESS_QUERY_INFORMATION` (kalau ditolak, dibandingkan ke daftar modul) | Menangkap manual map yang membuat thread, **termasuk setelah injector ditutup**. Lolos kalau cheat membajak thread milik Roblox. Hyperion bisa menolak akses atau memicu false positive; **belum diuji di Windows**. |
+| `PIPE_NEAR_NEW_PROCESS` (P) | INFO, penguat korelasi | Basic, tanpa admin | Executor unsigned berbasis named pipe yang dibuka setelah checker mulai. Pengaitan berdasarkan waktu; tidak pernah cukup untuk HIGH. |
+| `SYSTEM_PROXY_CONFIGURED` / `INTERCEPTION_ROOT_CERT` | REVIEW / INFO | Basic, tanpa admin | Alat penyadap lalu lintas lokal (Fiddler, Charles, mitmproxy). Aplikasi yang tidak memakai proxy/store sertifikat Windows tidak terpengaruh, jadi temuan ini menunjukkan kemampuan, bukan bukti lalu lintas Roblox diubah. |
+| `NETWORK_TRAFFIC_TOOL` (WinDivert, NetLimiter) | REVIEW | Basic, tanpa admin | Lag switch berbasis software yang aktif saat checker mulai atau dimuat selama sesi. Lag switch di router/hardware tidak terlihat. |
+| `CHECKER_STALLED` + heartbeat GUI | REVIEW / INFO | Basic | Thread checker yang dibekukan saat Roblox berjalan. Tidak bisa dibedakan dari PC sleep. |
 | Peta memori (region exec privat / RWX) | INFO | Advanced, jika `VirtualQueryEx` diizinkan | Selalu INFO karena penjelasan sahnya banyak. |
 
 ## Tidak berfungsi tanpa indikator
@@ -46,7 +51,9 @@ berfungsi, apa syaratnya, dan apa yang tidak bisa dideteksi.
 ## Tidak berfungsi dengan atau tanpa indikator
 
 - Executor yang **tidak** memakai thread jarak jauh dan tidak memegang handle proses ke Roblox (misalnya baca/tulis
-  memori lewat driver kernel, atau komponen yang sudah berada di dalam proses).
+  memori lewat driver kernel, atau komponen yang sudah berada di dalam proses dan menumpang thread milik Roblox).
+  Komponen di dalam proses yang membuat thread sendiri terlihat lewat `ROBLOX_THREAD_UNBACKED_START`.
+- Isi lalu lintas jaringan, lag switch di router/hardware, dan `RemoteEvent` palsu yang dikirim script dari dalam Roblox.
 - Cheat berbasis hardware (kartu DMA), cheat yang berjalan di PC kedua, atau Roblox yang dijalankan di dalam VM.
 - Driver cheat yang dipetakan manual ke kernel lalu loader-nya dihapus sebelum checker mulai.
 - Executor mobile atau emulator, seperti Delta di Android. Checker ini hanya memeriksa PC Windows tempat ia dijalankan.

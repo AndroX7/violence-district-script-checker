@@ -60,6 +60,17 @@ public sealed class CheckerSession : IDisposable
     private readonly ExecutorSignalScanner? _executorSignals;
     private RobloxLogScanner? _robloxLogs;
     private readonly EnvironmentScanner? _environment;
+    private readonly ThreadStartScanner? _threads;
+    private readonly NetworkScanner? _network;
+    private int _stalls;
+    private TimeSpan _longestStall;
+    private TimeSpan _robloxWatched;
+    private DateTimeOffset? _robloxFirstSeen;
+    private DateTimeOffset? _robloxLastSeen;
+    private bool _robloxStartedBeforeChecker;
+    private int _pipeAttributions;
+    private long _cycles;
+    private long _lastCycleTicks;
     private string? _stopReason;
     private volatile bool _optionalDisabled;
     private volatile bool _advancedRunning;
@@ -101,6 +112,10 @@ public sealed class CheckerSession : IDisposable
             _environment = new EnvironmentScanner(_bus, platform.SignatureVerifier, options.Indicators, _cfg, _scripts, _matcher,
                 _cfg.EnvironmentChecks ? platform.DriverSource : null, _cfg.ExecutionHistory ? platform.ExecutionHistorySource : null,
                 _cfg.EnvironmentChecks ? platform.PipeSource : null, platform.SelfImage, () => _tracker.TrackedCount > 0);
+        if (_cfg.ThreadStartCheck) _threads = new ThreadStartScanner(platform.ProcessInspector, _bus);
+        if (_cfg.NetworkChecks)
+            _network = new NetworkScanner(_bus, platform.NetworkConfigSource, platform.DriverSource, () => _tracker.TrackedCount > 0,
+                platform.ConnectionSource, platform.ProcessInspector);
         _processor = new Processor(_bus, _rules, new Deduplicator(TimeSpan.FromSeconds(_cfg.DedupWindowSeconds), _cfg.DedupMaxEntries),
             _correlator, _writer, _formatter, _hash, _summary, console, TimeSpan.FromSeconds(_cfg.LateEventToleranceSeconds))
         {
@@ -125,6 +140,27 @@ public sealed class CheckerSession : IDisposable
     public ProcessRegistry Registry => _registry;
     public EventBus Bus => _bus;
     public RobloxMatcher Matcher => _matcher;
+
+    /// <summary>Heartbeat untuk UI: waktu putaran pemeriksaan terakhir (rekonsiliasi atau tick cepat) dan jumlah putaran.</summary>
+    public DateTimeOffset? LastCycle
+    {
+        get
+        {
+            var t = Interlocked.Read(ref _lastCycleTicks);
+            return t == 0 ? null : new DateTimeOffset(t, TimeSpan.Zero).ToLocalTime();
+        }
+    }
+
+    public long Cycles => Interlocked.Read(ref _cycles);
+
+    /// <summary>Jeda maksimum antar-putaran sebelum dianggap macet (dipakai UI untuk warna heartbeat).</summary>
+    public TimeSpan StallThreshold => TimeSpan.FromSeconds(_cfg.ProcessReconcileSeconds * _cfg.StallFactor);
+
+    private void Beat(DateTimeOffset now)
+    {
+        Interlocked.Exchange(ref _lastCycleTicks, now.UtcTicks);
+        Interlocked.Increment(ref _cycles);
+    }
 
     public void RequestStop(string reason)
     {
@@ -220,6 +256,15 @@ public sealed class CheckerSession : IDisposable
             : _robloxLogs is null ? FeatureState.Unavailable("folder log Roblox tidak tersedia di platform ini")
             : FeatureState.Active($"log client Roblox {_cfg.HistoricalLookbackHours} jam + baris baru tiap {_cfg.ProcessReconcileSeconds} dtk; " +
                                   "hanya baris yang menyebut fungsi khusus executor yang dicatat"));
+        SetFeature("thread_start", _threads is null ? FeatureState.Off("ThreadStartCheck=false di config")
+            : FeatureState.Active($"alamat awal thread proses Roblox tiap {_cfg.ModuleRecheckSeconds} dtk; isi memori tidak dibaca"));
+        SetFeature("network_checks", _network is null ? FeatureState.Off("NetworkChecks=false di config")
+            : _platform.NetworkConfigSource is null ? FeatureState.Unavailable("konfigurasi jaringan tidak tersedia di platform ini")
+            : FeatureState.Active("proxy sistem, root certificate alat penyadap, driver pengatur paket (lag switch), adapter VPN; isi lalu lintas tidak dibaca"));
+        SetFeature("pipe_attribution", _executorSignals is null || _environment is null || !_cfg.EnvironmentChecks || _platform.PipeSource is null
+            ? FeatureState.Off("butuh sinyal executor + daftar named pipe")
+            : FeatureState.Active("pipe baru dikaitkan ke proses unsigned baru berdasarkan waktu; pipe tidak dibuka"));
+        SetFeature("stall_watch", FeatureState.Active($"jeda pemeriksaan > {_cfg.ProcessReconcileSeconds * _cfg.StallFactor} dtk dicatat (checker dibekukan/sleep)"));
         foreach (var (name, state) in _platform.ExtraFeatures) SetFeature(name, state);
 
         var background = new List<Task>
@@ -266,6 +311,7 @@ public sealed class CheckerSession : IDisposable
         {
             if (userCancel.IsCancellationRequested) RequestStop("USER_STOP: dihentikan pengguna (Ctrl+C/penutupan)");
         }
+        PublishCoverage(DateTimeOffset.Now);
 
         // Penghentian tertib: hentikan collector → habiskan antrean → ringkasan → flush.
         await collectorsCts.CancelAsync().ConfigureAwait(false);
@@ -334,6 +380,23 @@ public sealed class CheckerSession : IDisposable
         }
     }
 
+    /// <summary>SESSION_COVERAGE: berapa lama Roblox benar-benar dipantau, supaya admin tahu scan mencakup match atau tidak.</summary>
+    private void PublishCoverage(DateTimeOffset now)
+    {
+        var session = now - _start;
+        var o = Info(EventTypes.SessionCoverage, "Session");
+        o.With("session_seconds", ((long)session.TotalSeconds).ToString(CultureInfo.InvariantCulture))
+         .With("roblox_watched_seconds", ((long)_robloxWatched.TotalSeconds).ToString(CultureInfo.InvariantCulture))
+         .With("roblox_watched_pct", session.TotalSeconds <= 0 ? "0"
+             : Math.Min(100, Math.Round(_robloxWatched.TotalSeconds * 100 / session.TotalSeconds)).ToString(CultureInfo.InvariantCulture))
+         .With("roblox_first_seen", _robloxFirstSeen is { } f ? Time.Iso(f) : "tidak terlihat")
+         .With("roblox_last_seen", _robloxLastSeen is { } l ? Time.Iso(l) : null)
+         .With("roblox_started_before_checker", _robloxFirstSeen is null ? null : _robloxStartedBeforeChecker ? "yes" : "no")
+         .With("stalls", _stalls.ToString(CultureInfo.InvariantCulture))
+         .With("note", "Live monitoring sepanjang match memberi cakupan penuh; scan singkat sebelum match tidak melihat executor yang dibuka sesudahnya");
+        Publish(o);
+    }
+
     /// <summary>Di antara rekonsiliasi: hanya snapshot proses + scan handle bila burst aktif.</summary>
     private void FastTick(DateTimeOffset now)
     {
@@ -346,18 +409,29 @@ public sealed class CheckerSession : IDisposable
         var reconcile = TimeSpan.FromSeconds(_cfg.ProcessReconcileSeconds);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Min(_cfg.FastTickSeconds, _cfg.ProcessReconcileSeconds)));
         var lastMemoryScan = DateTimeOffset.MinValue;
+        var lastThreadScan = DateTimeOffset.MinValue;
         var lastFull = DateTimeOffset.MinValue;
+        var stallLimit = TimeSpan.FromSeconds(_cfg.ProcessReconcileSeconds * _cfg.StallFactor);
         var failedWatchDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         do
         {
             var now = DateTimeOffset.Now;
+            Beat(now);
             if (now - lastFull < reconcile - TimeSpan.FromMilliseconds(500))
             {
                 FastTick(now);
                 continue;
             }
+            var robloxBefore = _tracker.TrackedCount > 0;
+            if (lastFull != DateTimeOffset.MinValue)
+            {
+                var gap = now - lastFull;
+                if (gap > stallLimit) RecordStall(lastFull, now, gap, robloxBefore);
+                if (robloxBefore) _robloxWatched += gap > stallLimit ? reconcile : gap;
+            }
             lastFull = now;
             _tracker.Reconcile(now, checkModules: true);
+            NoteRoblox(now);
             if (_robloxLogs is not null && !_resources.Throttled) Guard("roblox_logs", () => _robloxLogs.Scan(now, ct));
             if (_executorSignals is not null)
             {
@@ -387,11 +461,29 @@ public sealed class CheckerSession : IDisposable
                 }
             }
 
+            if (_threads is not null && !_resources.Throttled && _tracker.TrackedCount > 0 &&
+                now - lastThreadScan >= TimeSpan.FromSeconds(_cfg.ModuleRecheckSeconds))
+            {
+                lastThreadScan = now;
+                Guard("thread_start", () => _threads.Scan(now, _tracker.RobloxProcesses));
+            }
+            if (_network is not null) Guard("network_checks", () => _network.Scan(now));
+
             if (_environment is not null && _cfg.EnvironmentChecks)
             {
                 var env = _environment;
                 Guard("drivers", () => env.ScanDrivers(now));
-                Guard("named_pipes", () => env.ScanPipes(now));
+                IReadOnlyList<string> freshPipes = [];
+                Guard("named_pipes", () => freshPipes = env.ScanPipes(now));
+                if (_executorSignals is not null && freshPipes.Count > 0 && _tracker.TrackedCount > 0)
+                {
+                    var window = TimeSpan.FromSeconds(_cfg.ProcessReconcileSeconds * 2 + 10);
+                    foreach (var o in PipeAttributor.Attribute(now, freshPipes, _executorSignals.RecentUnsignedProcesses(now, window)))
+                    {
+                        _pipeAttributions++;
+                        Publish(o);
+                    }
+                }
                 foreach (var dir in _files.WatchedVersionDirs.ToList())
                     _ = Task.Run(() => Guard("roblox_dir_inventory", () => env.InventoryRobloxDir(DateTimeOffset.Now, dir)), CancellationToken.None);
             }
@@ -405,6 +497,32 @@ public sealed class CheckerSession : IDisposable
                 finally { _advancedRunning = false; }
             }
         } while (await WaitTick(timer, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Jeda antar-rekonsiliasi jauh melebihi jadwal: thread checker dibekukan (mis. Process Hacker "Suspend"), PC sleep,
+    /// atau sistem sangat sibuk. Selama jeda itu tidak ada yang diperiksa, jadi dicatat dan membuat hasil "tidak lengkap".
+    /// </summary>
+    private void RecordStall(DateTimeOffset from, DateTimeOffset to, TimeSpan gap, bool robloxRunning)
+    {
+        _stalls++;
+        if (gap > _longestStall) _longestStall = gap;
+        var o = new Observation { EventType = EventTypes.CheckerStalled, Source = "Session", EventTime = to, Origin = _opt.Simulation ? EventOrigin.Simulation : EventOrigin.Live };
+        o.With("gap_seconds", ((long)gap.TotalSeconds).ToString(CultureInfo.InvariantCulture))
+         .With("from", Time.Iso(from)).With("to", Time.Iso(to))
+         .With("expected_seconds", _cfg.ProcessReconcileSeconds.ToString(CultureInfo.InvariantCulture))
+         .With("roblox_running", robloxRunning ? "yes" : "no")
+         .With("note", "selama jeda ini tidak ada pemeriksaan. Admin yang menonton share screen melihat jam/heartbeat checker berhenti");
+        Publish(o);
+    }
+
+    private void NoteRoblox(DateTimeOffset now)
+    {
+        if (_tracker.TrackedCount == 0) return;
+        _robloxLastSeen = now;
+        if (_robloxFirstSeen is not null) return;
+        _robloxFirstSeen = now;
+        _robloxStartedBeforeChecker = _tracker.RobloxProcesses.Values.Any(p => p.Identity.StartTime is { } st && st < _start);
     }
 
     private async Task ResourceLoopAsync(CancellationToken ct)
@@ -547,6 +665,8 @@ public sealed class CheckerSession : IDisposable
             "  PENGECUALIAN: log client Roblox dibaca; yang dicatat HANYA baris yang menyebut fungsi khusus executor (dipotong 240 karakter)",
             "  (matikan dengan RobloxLogCheck=false).",
             "  PENGECUALIAN: file hosts dibaca; yang dicatat HANYA entri untuk domain Roblox. Nama yang diisi peserta dicatat di laporan.",
+            "  PENGECUALIAN: pengaturan proxy dibaca; alamat proxy HANYA dicatat kalau menunjuk ke PC ini (localhost). Nama root certificate",
+            "  alat penyadap dan nama adapter VPN dicatat (matikan dengan NetworkChecks=false).",
             "  Checker tidak menghapus file, menutup aplikasi, mengubah registry, atau mematikan antivirus/anti-cheat.",
             "INTEGRITAS LAPORAN: file .txt lokal ini dapat diedit pemilik PC. Laporan ini BUKAN bukti yang tahan manipulasi.",
             "",
@@ -580,7 +700,8 @@ public sealed class CheckerSession : IDisposable
         yield return "Semua mode: sinyal executor tanpa nama program (koneksi localhost ke Roblox, folder autoexec/workspace, handle memori ke Roblox,";
         yield return "  overlay di atas Roblox termasuk jendela yang disembunyikan dari screenshot/share screen, proses unsigned/ter-pack), file asing";
         yield return "  di folder Roblox, folder executor di folder pengguna, driver, Code Integrity, Secure Boot, entri domain Roblox di file hosts,";
-        yield return "  named pipe, jejak eksekusi Windows";
+        yield return "  named pipe (termasuk pipe baru yang muncul bersama proses unsigned baru), alamat awal thread di proses Roblox (kode tanpa";
+        yield return "  file modul), proxy sistem, root certificate alat penyadap HTTPS, driver pengatur paket (lag switch), adapter VPN, jejak eksekusi Windows";
         yield return "  termasuk Prefetch (untuk executor yang sudah ditutup/dihapus sebelum pemeriksaan), log client Roblox (baris yang menyebut";
         yield return "  fungsi khusus executor),";
         yield return "  dan salinan file script dari folder executor yang terdeteksi. Script yang dikirim langsung ke memori Roblox tanpa file tidak terlihat.";
@@ -602,6 +723,7 @@ public sealed class CheckerSession : IDisposable
         if (_tracker.TotalSeen == 0) reasons.Add("tidak ada proses Roblox yang terlihat selama sesi");
         if (_writer.LimitReached) reasons.Add("batas ukuran laporan tercapai");
         if (_writer.Failed) reasons.Add("penulisan laporan gagal");
+        if (_stalls > 0) reasons.Add($"pemeriksaan sempat berhenti {_stalls}x (terlama {(long)_longestStall.TotalSeconds} dtk)");
         if (_processorStuck) reasons.Add($"processor tidak berhenti tepat waktu; {_bus.Depth} event di antrean tidak diproses");
         if (_stopReason is not null && (_stopReason.StartsWith("MEMORY", StringComparison.Ordinal) || _stopReason.StartsWith("REPORT_LIMIT", StringComparison.Ordinal) || _stopReason.StartsWith("WRITER", StringComparison.Ordinal)))
             reasons.Add("sesi dihentikan lebih awal: " + _stopReason);
@@ -647,6 +769,14 @@ public sealed class CheckerSession : IDisposable
             var pipes = e.NewPipesWhileRoblox;
             if (pipes.Count > 0) l.Add($"  Named pipe baru saat Roblox berjalan (nama saja, maks 30): {string.Join(", ", pipes)}");
         }
+        if (_threads is { } th)
+            l.Add($"  Alamat awal thread Roblox: scan berhasil {th.ScansOk}, gagal {th.ScansFailed}; thread dicek {th.ThreadsChecked}, " +
+                  $"kelompok tanpa file modul {th.UnbackedGroups}, tidak dapat ditentukan {th.Undetermined}");
+        if (_network is { } net)
+            l.Add($"  Jaringan: proxy {net.ProxyFindings}, root certificate {net.CertFindings}, driver pengatur paket {net.TrafficTools}, adapter VPN {net.VpnAdapters}; " +
+                  $"pipe dikaitkan ke proses baru {_pipeAttributions}");
+        l.Add($"  Cakupan: Roblox dipantau {(long)_robloxWatched.TotalSeconds} dtk; pemeriksaan berhenti (stall) {_stalls}x" +
+              (_stalls > 0 ? $", terlama {(long)_longestStall.TotalSeconds} dtk" : ""));
         if (_robloxLogs is { } logs)
             l.Add($"  Log Roblox: file dibaca {logs.FilesRead}, baris cocok fungsi executor {logs.LinesMatched}, dilaporkan {logs.Reported}");
         l.Add($"  Hash/identitas file selesai: {_hash.Completed}, ditolak antrean: {_hash.Rejected}, cache hit: {_cache.Hits}");

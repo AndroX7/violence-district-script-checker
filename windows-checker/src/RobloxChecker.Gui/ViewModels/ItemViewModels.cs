@@ -274,6 +274,8 @@ internal sealed class CheckTileViewModel
             "overlays" => "M3 3h18v18H3z M3 9h18",
             "drivers" => "M6 6h12v12H6z M9 2v4 M15 2v4 M9 18v4 M15 18v4 M2 9h4 M2 15h4 M18 9h4 M18 15h4",
             "history" => "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2",
+            "network" => "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18",
+            "uptime" => "M3 12h4l3-7 4 14 3-7h4",
             _ => "M5 12h14 M12 5l7 7-7 7",
         };
     }

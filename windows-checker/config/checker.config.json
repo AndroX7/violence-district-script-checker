@@ -36,5 +36,8 @@
   "HandleBurstSeconds": 120,
   "EnvironmentChecks": true,
   "ExecutionHistory": true,
-  "RobloxLogCheck": true
+  "RobloxLogCheck": true,
+  "ThreadStartCheck": true,
+  "NetworkChecks": true,
+  "StallFactor": 3
 }

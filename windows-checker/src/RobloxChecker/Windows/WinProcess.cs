@@ -175,6 +175,70 @@ internal sealed class WinProcessInspector : IProcessInspector
             rwx, privateRwx, privateExecBytes, truncated, sw.Elapsed, stop));
     }
 
+    /// <summary>
+    /// Alamat awal thread: Toolhelp32 (semua thread sistem, difilter PID) → OpenThread(THREAD_QUERY_LIMITED_INFORMATION, atau
+    /// THREAD_QUERY_INFORMATION bila ditolak) → NtQueryInformationThread(ThreadQuerySetWin32StartAddress). Tipe region di alamat
+    /// itu dari VirtualQueryEx (butuh PROCESS_QUERY_INFORMATION; kalau ditolak, RegionType null dan Core memakai daftar modul).
+    /// Tidak ada ReadProcessMemory; isi memori tidak dibaca.
+    /// </summary>
+    public ProbeResult<IReadOnlyList<ThreadStartInfo>> GetThreadStarts(int pid, int maxThreads)
+    {
+        var tids = new List<uint>(128);
+        using (var snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0))
+        {
+            if (snap.IsInvalid) return Fail<IReadOnlyList<ThreadStartInfo>>("CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD)", Marshal.GetLastWin32Error());
+            var entry = new THREADENTRY32 { dwSize = (uint)Marshal.SizeOf<THREADENTRY32>() };
+            if (!Thread32First(snap, ref entry)) return Fail<IReadOnlyList<ThreadStartInfo>>("Thread32First", Marshal.GetLastWin32Error());
+            do
+            {
+                if (entry.th32OwnerProcessID == (uint)pid) tids.Add(entry.th32ThreadID);
+            } while (tids.Count < maxThreads && Thread32Next(snap, ref entry));
+        }
+        if (tids.Count == 0)
+            return ProbeResult<IReadOnlyList<ThreadStartInfo>>.Fail(ProbeStatus.NotFound, "tidak ada thread untuk PID ini (proses sudah berhenti?)", "Thread32Next");
+
+        using var proc = OpenProcess(PROCESS_QUERY_INFORMATION, false, (uint)pid);
+        var mbiSize = (UIntPtr)(uint)Marshal.SizeOf<MEMORY_BASIC_INFORMATION>();
+        var list = new List<ThreadStartInfo>(tids.Count);
+        var lastError = 0;
+        string lastApi = "OpenThread(THREAD_QUERY_LIMITED_INFORMATION)";
+        foreach (var tid in tids)
+        {
+            if (!TryStartAddress(tid, out var start, out lastApi, out lastError)) continue;
+            string? region = null;
+            ulong? allocBase = null;
+            uint? protect = null;
+            if (!proc.IsInvalid && start != IntPtr.Zero && VirtualQueryEx(proc, start, out var mbi, mbiSize) != UIntPtr.Zero && mbi.State == MEM_COMMIT)
+            {
+                region = mbi.Type switch { MEM_IMAGE => "image", MEM_PRIVATE => "private", MEM_MAPPED => "mapped", _ => null };
+                allocBase = (ulong)(long)mbi.AllocationBase;
+                protect = mbi.Protect;
+            }
+            list.Add(new ThreadStartInfo((int)tid, (ulong)(long)start, region, allocBase, protect));
+        }
+        if (list.Count == 0) return Fail<IReadOnlyList<ThreadStartInfo>>(lastApi, lastError);
+        return ProbeResult<IReadOnlyList<ThreadStartInfo>>.Ok(list);
+    }
+
+    private static bool TryStartAddress(uint tid, out IntPtr start, out string api, out int error)
+    {
+        start = IntPtr.Zero;
+        error = 0;
+        foreach (var (access, name) in new[] { (THREAD_QUERY_LIMITED_INFORMATION, "THREAD_QUERY_LIMITED_INFORMATION"), (THREAD_QUERY_INFORMATION, "THREAD_QUERY_INFORMATION") })
+        {
+            api = $"OpenThread({name})";
+            using var th = OpenThread(access, false, tid);
+            if (th.IsInvalid) { error = Marshal.GetLastWin32Error(); continue; }
+            api = "NtQueryInformationThread(ThreadQuerySetWin32StartAddress)";
+            var status = NtQueryInformationThread(th, ThreadQuerySetWin32StartAddress, out start, IntPtr.Size, out _);
+            if (status == 0) return true;
+            error = status == STATUS_ACCESS_DENIED ? ERROR_ACCESS_DENIED : status;
+            if (status != STATUS_ACCESS_DENIED) return false;
+        }
+        api = "OpenThread/NtQueryInformationThread";
+        return false;
+    }
+
     private static ProbeResult<T> Fail<T>(string api, int error)
     {
         var status = error switch

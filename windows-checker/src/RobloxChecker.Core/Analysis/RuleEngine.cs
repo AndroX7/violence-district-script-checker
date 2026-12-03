@@ -219,6 +219,51 @@ public sealed class RuleEngine
                     "Roblox supaya executor tetap cocok dengan versinya, atau memutus endpoint tertentu. Software biasa hampir tidak " +
                     "pernah mengubah entri domain Roblox; sisa tool lama atau pemblokir iklan agresif juga bisa.");
 
+            case EventTypes.RobloxThreadUnbackedStart:
+                return new Verdict(Severity.Review,
+                    $"Thread di proses Roblox mulai berjalan dari memori tanpa file modul ({o.Get("region_type")}, {o.Get("thread_count")} thread). " +
+                    "Ini jejak DLL yang di-inject secara manual map, dan tetap terlihat walau injector-nya sudah ditutup. Penjelasan lain: " +
+                    "anti-cheat Roblox (Hyperion) atau overlay yang membuat kode sendiri di memori; rasio false positive belum diukur di PC nyata.");
+
+            case EventTypes.PipeNearNewProcess:
+                return new Verdict(Severity.Info,
+                    "Named pipe baru muncul berdekatan dengan proses unsigned baru. Pengaitan berdasarkan waktu saja; dipakai korelator " +
+                    "sebagai penguat (sinyal P), tidak pernah menjadi temuan sendiri.");
+
+            case EventTypes.SystemProxyConfigured:
+                return o.Get("local") == "yes"
+                    ? new Verdict(Severity.Review,
+                        $"Proxy sistem diarahkan ke program di PC ini ({o.Get("endpoints") ?? o.Get("pac")}). Ini cara kerja alat penyadap/pengubah " +
+                        "lalu lintas (Fiddler, Charles, mitmproxy) untuk aplikasi yang memakai proxy sistem. Alat dev dan beberapa antivirus juga memakainya; " +
+                        "lihat listener_image.")
+                    : new Verdict(Severity.Info, "Proxy sistem non-lokal aktif (umum di jaringan kantor/sekolah). Alamatnya tidak dicatat.");
+
+            case EventTypes.InterceptionRootCert:
+                return o.Get("kind") == "interception_tool"
+                    ? new Verdict(Severity.Review,
+                        $"Root certificate alat penyadap HTTPS terpasang ({o.Get("subject")}). Dengan ini lalu lintas HTTPS bisa dibaca/diubah di PC ini. " +
+                        "Developer web juga memasangnya; sertifikat lama yang tertinggal tidak berarti alatnya sedang dipakai.")
+                    : new Verdict(Severity.Info,
+                        "Root certificate buatan sendiri yang baru ditambahkan ke store pengguna. Konteks saja: alat dev (mkcert, IIS Express) juga membuatnya.");
+
+            case EventTypes.NetworkTrafficTool:
+                return new Verdict(Severity.Review,
+                    $"Driver pengatur paket aktif ({o.Get("tool")}, {o.Get("when")}). Driver ini bisa menahan atau membuang paket per aplikasi, " +
+                    "yang dipakai untuk lag switch. Pembatas bandwidth dan alat jaringan sah juga memakainya; tinjau bersama waktu match.");
+
+            case EventTypes.VpnAdapterPresent:
+                return new Verdict(Severity.Info, "Adapter VPN/tunnel aktif. Konteks saja; VPN sah sangat umum.");
+
+            case EventTypes.CheckerStalled:
+                return o.Get("roblox_running") == "yes"
+                    ? new Verdict(Severity.Review,
+                        $"Pemeriksaan checker berhenti {o.Get("gap_seconds")} dtk saat Roblox berjalan. Thread checker yang dibekukan (suspend) " +
+                        "adalah cara mematikan pemeriksaan tanpa menutup jendelanya. Penjelasan lain: PC sleep/hibernate, beban sistem sangat berat.")
+                    : new Verdict(Severity.Info, $"Pemeriksaan checker berhenti {o.Get("gap_seconds")} dtk (Roblox tidak berjalan).");
+
+            case EventTypes.SessionCoverage:
+                return new Verdict(Severity.Info, "Cakupan waktu sesi: berapa lama proses Roblox benar-benar dipantau.");
+
             case EventTypes.SecureBootStatus:
                 return new Verdict(Severity.Info, o.Get("secure_boot") == "on"
                     ? "Secure Boot aktif."

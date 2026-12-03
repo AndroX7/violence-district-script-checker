@@ -10,15 +10,31 @@ STAMP="$(date +%Y%m%d-%H%M)"
 NAME="VDIDChecker-${VERSION}-win-x64-${STAMP}"
 OUT="dist/${NAME}"
 
+# Obfuscation RobloxChecker.Core sementara MATI secara default (selama masa tes di Windows).
+# Nyalakan untuk rilis final dengan OBFUSCATE=1.
+OBFUSCATE="${OBFUSCATE:-0}"
+
 # Build lama dihapus supaya tester tidak salah ambil zip.
 rm -rf dist/VDIDChecker-*
 mkdir -p "$OUT"
 
+# Core di-rebuild bersih supaya tidak memakai sisa DLL yang sudah disamarkan dari build sebelumnya (dengan atau tanpa obfuscation).
+rm -rf src/RobloxChecker.Core/bin src/RobloxChecker.Core/obj
+
+# Test dijalankan terhadap build BERSIH (sebelum obfuscation), supaya member internal yang dipakai test tetap utuh.
 "$DOTNET" test tests/RobloxChecker.Tests -c Release
 "$DOTNET" test tests/RobloxChecker.Gui.Tests -c Release
+
+PUBLISH_ARGS=(-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none)
+if [ "$OBFUSCATE" = "1" ]; then
+  # Obfuscator (Obfuscar) dipasang lewat tool manifest .config/dotnet-tools.json. Core.dll disamarkan saat
+  # publish, sebelum dibungkus jadi single-file (lihat target ObfuscateCore di RobloxChecker.Gui.csproj).
+  "$DOTNET" tool restore
+  PUBLISH_ARGS+=(-p:Obfuscate=true "-p:ObfDotnet=$DOTNET")
+fi
+
 "$DOTNET" publish src/RobloxChecker.Gui -c Release -r win-x64 --self-contained true \
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true \
-  -p:DebugType=none -o "$OUT/bin"
+  "${PUBLISH_ARGS[@]}" -o "$OUT/bin"
 
 mv "$OUT/bin/VDIDChecker.exe" "$OUT/"
 rm -rf "$OUT/bin"

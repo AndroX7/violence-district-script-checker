@@ -18,6 +18,13 @@ public sealed record MemoryMapSummary(
 
 public sealed record SignatureInfo(string Status, string? Signer);
 
+/// <summary>
+/// Alamat awal satu thread (Win32StartAddress). RegionType = tipe region memori di alamat itu: "image" (modul dari file),
+/// "private" atau "mapped" (tidak didukung file modul), atau null kalau region tidak terbaca. AllocationBase dipakai untuk
+/// mengelompokkan thread dari blok memori yang sama.
+/// </summary>
+public sealed record ThreadStartInfo(int ThreadId, ulong StartAddress, string? RegionType = null, ulong? AllocationBase = null, uint? Protect = null);
+
 /// <summary>Satu baris tabel TCP beserta PID pemiliknya. Alamat dalam bentuk teks (IPv4/IPv6).</summary>
 public sealed record TcpConnection(int OwnerPid, string LocalAddress, int LocalPort, string RemoteAddress, int RemotePort, string State)
 {
@@ -38,6 +45,10 @@ public interface IProcessInspector
     ProbeResult<ProcessDetails> GetDetails(int pid);
     ProbeResult<IReadOnlyList<ModuleInfo>> GetModules(int pid, int maxModules);
     ProbeResult<MemoryMapSummary> GetMemoryMap(int pid, int maxRegions, TimeSpan budget, CancellationToken ct);
+
+    /// <summary>Alamat awal thread proses (tanpa membaca isi memori). Default: tidak tersedia di platform ini.</summary>
+    ProbeResult<IReadOnlyList<ThreadStartInfo>> GetThreadStarts(int pid, int maxThreads) =>
+        ProbeResult<IReadOnlyList<ThreadStartInfo>>.Fail(ProbeStatus.Unavailable, "alamat awal thread tidak tersedia di platform ini", "GetThreadStarts");
 }
 
 /// <summary>Tabel koneksi TCP sistem (GetExtendedTcpTable). Tidak butuh admin, tidak membuka handle ke proses.</summary>
@@ -114,6 +125,26 @@ public interface IPipeSource
     ProbeResult<IReadOnlyList<string>> Snapshot();
 }
 
+/// <summary>
+/// Proxy sistem. Scope: "WinINet (pengguna)" atau "WinHTTP (mesin)". Server/AutoConfigUrl apa adanya dari registry/API;
+/// Core yang memutuskan apa yang dicatat (alamat non-lokal tidak ditulis ke laporan).
+/// </summary>
+public sealed record ProxySetting(string Scope, bool Enabled, string? Server, string? AutoConfigUrl, string? Bypass);
+
+/// <summary>Sertifikat di store Trusted Root. Store: "CurrentUser\Root" atau "LocalMachine\Root".</summary>
+public sealed record RootCertInfo(string Store, string Subject, string Issuer, string Thumbprint, DateTimeOffset? NotBefore, DateTimeOffset? NotAfter);
+
+/// <summary>Adapter jaringan. Kind: tipe dari OS (mis. "Tunnel", "Ppp", "Ethernet").</summary>
+public sealed record NetworkAdapterInfo(string Name, string Description, string Kind, bool Up);
+
+/// <summary>Konfigurasi jaringan lokal yang bisa dipakai untuk menyadap/mengubah lalu lintas. Read-only, tanpa admin.</summary>
+public interface INetworkConfigSource
+{
+    ProbeResult<IReadOnlyList<ProxySetting>> Proxies();
+    ProbeResult<IReadOnlyList<RootCertInfo>> RootCertificates();
+    ProbeResult<IReadOnlyList<NetworkAdapterInfo>> Adapters();
+}
+
 public interface ISignatureVerifier
 {
     bool IsAvailable { get; }
@@ -181,6 +212,7 @@ public sealed class PlatformServices
     public IDriverSource? DriverSource { get; init; }
     public IExecutionHistorySource? ExecutionHistorySource { get; init; }
     public IPipeSource? PipeSource { get; init; }
+    public INetworkConfigSource? NetworkConfigSource { get; init; }
     /// <summary>Folder pengguna yang dipindai untuk pola folder executor (nama folder saja).</summary>
     public List<(string Path, int Depth)> UserFolderRoots { get; init; } = [];
     /// <summary>Path exe checker sendiri (dikecualikan dari riwayat eksekusi).</summary>

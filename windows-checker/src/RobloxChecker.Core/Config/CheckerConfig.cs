@@ -62,6 +62,12 @@ public sealed class CheckerConfig
     public bool ExecutionHistory { get; set; } = true;
     /// <summary>Log client Roblox dicari nama fungsi khusus executor (getgenv, hookfunction, loadstring(game:HttpGet)...).</summary>
     public bool RobloxLogCheck { get; set; } = true;
+    /// <summary>Alamat awal thread di proses Roblox: thread yang mulai di memori tanpa file modul (manual map/inject).</summary>
+    public bool ThreadStartCheck { get; set; } = true;
+    /// <summary>Proxy sistem, root certificate alat penyadap, driver pengatur lalu lintas (lag switch), adapter VPN.</summary>
+    public bool NetworkChecks { get; set; } = true;
+    /// <summary>Loop pemeriksaan dianggap macet kalau jeda antar-rekonsiliasi melebihi kelipatan ProcessReconcileSeconds ini.</summary>
+    public int StallFactor { get; set; } = 3;
 
     public List<string> RobloxProcessNames { get; set; } =
         ["RobloxPlayerBeta.exe", "RobloxStudioBeta.exe", "RobloxPlayerLauncher.exe", "RobloxCrashHandler.exe", "Windows10Universal.exe"];
@@ -126,6 +132,7 @@ public sealed class CheckerConfig
         ExecutorMaxRoots = Clamp(nameof(ExecutorMaxRoots), ExecutorMaxRoots, 1, 64);
         FastTickSeconds = Clamp(nameof(FastTickSeconds), FastTickSeconds, 1, 10);
         HandleBurstSeconds = Clamp(nameof(HandleBurstSeconds), HandleBurstSeconds, 0, 900);
+        StallFactor = Clamp(nameof(StallFactor), StallFactor, 2, 30);
         if (CpuSoftLimitPercent is < 0.5 or > 50)
         {
             warnings.Add($"CpuSoftLimitPercent={CpuSoftLimitPercent} di luar 0.5–50, dipakai 3");

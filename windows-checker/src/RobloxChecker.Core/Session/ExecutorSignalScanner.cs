@@ -83,6 +83,17 @@ public sealed class ExecutorSignalScanner
     public string? HandleMethod { get; private set; }
     public int OverlayMatches { get; private set; }
     public int FastHandleScans { get; private set; }
+
+    /// <summary>Proses unsigned dari folder pengguna yang muncul saat Roblox berjalan (untuk mengaitkan named pipe baru).</summary>
+    public sealed record RecentProcess(ProcessIdentity Identity, string Image, string ExeName, DateTimeOffset SeenAt);
+    private readonly List<RecentProcess> _recentUnsigned = [];
+
+    /// <summary>Proses unsigned baru yang terlihat dalam rentang <paramref name="window"/> sebelum <paramref name="now"/>.</summary>
+    public IReadOnlyList<RecentProcess> RecentUnsignedProcesses(DateTimeOffset now, TimeSpan window)
+    {
+        _recentUnsigned.RemoveAll(r => now - r.SeenAt > TimeSpan.FromMinutes(10));
+        return _recentUnsigned.Where(r => now - r.SeenAt <= window).ToList();
+    }
     /// <summary>Lama scan handle rapat setelah proses Roblox baru terlihat.</summary>
     public TimeSpan HandleBurstDuration { get; init; } = TimeSpan.FromSeconds(120);
     /// <summary>Lama scan handle rapat setelah proses non-Roblox baru muncul saat Roblox berjalan.</summary>
@@ -384,6 +395,7 @@ public sealed class ExecutorSignalScanner
         if (_unsignedChecked.Count > MaxCache || !_unsignedChecked.Add(identity.Key)) return;
         var sig = _signatures.Verify(path);
         if (sig.Status.StartsWith("Valid", StringComparison.OrdinalIgnoreCase)) return;
+        if (_recentUnsigned.Count < 256) _recentUnsigned.Add(new RecentProcess(identity, path, exeName, now));
         PublishUnsigned(now, identity, path, exeName, sig, "proses muncul setelah checker mulai, saat Roblox berjalan; lokasi/unsigned saja bukan bukti");
     }
 

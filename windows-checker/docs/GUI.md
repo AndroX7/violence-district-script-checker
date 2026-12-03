@@ -68,6 +68,18 @@ Ditambahkan di Core, jadi berlaku juga untuk CLI. Detail aturan ada di [`RULES.m
 | **Hash checker** | Baris **Checker** di header hasil (versi pendek, tooltip = hash lengkap). Hash lengkap juga ada di laporan. | Admin bisa memastikan pemain memakai exe resmi, bukan versi yang dimodifikasi. |
 | **File hosts** | "Roblox domains redirected in hosts file" di Needs explanation (REVIEW). | Domain Roblox yang diblokir/dialihkan dipakai untuk menahan update Roblox supaya executor tetap jalan. |
 
+## Thread, jaringan, pipe, heartbeat (3 Desember 2026)
+
+Ditambahkan di Core, jadi berlaku juga untuk CLI. Detail aturan ada di [`RULES.md`](RULES.md).
+
+| Fitur | Tampil di GUI | Kenapa penting untuk turnamen |
+|---|---|---|
+| **Thread Roblox dari memori tanpa file** | "Roblox thread running from injected memory" (REVIEW), ikut tile **Memory access**. | Executor internal yang di-manual map lalu injector-nya ditutup tidak lagi punya handle atau modul, tapi thread-nya tetap berjalan di Roblox. |
+| **Named pipe dari program baru** | Chip sinyal **P** di kartu executor (penguat, tidak tampil sendiri sebagai temuan). | Executor yang memakai pipe, bukan localhost, sebelumnya lolos dari sinyal A. |
+| **Proxy lokal, sertifikat penyadap HTTPS, driver lag switch** | "System proxy points to this PC", "HTTPS interception certificate", "Packet control driver (lag switch)" di tile baru **Network** (bersama entri hosts). | Alat untuk menyadap, menahan, atau membuang lalu lintas ke Roblox. Lag switch adalah cheat yang paling realistis di match kompetitif. |
+| **Heartbeat engine scan** | Baris hijau di bawah ring: `● Checker alive · last check 3s ago · 41 checks`. Berubah merah `CHECKER NOT RESPONDING` kalau tidak ada putaran pemeriksaan > 30 dtk. | Jam di title bar tetap berjalan walau thread scan dibekukan; heartbeat ini diambil dari engine scan, jadi admin bisa melihat checker yang di-suspend dari share screen. |
+| **Checker uptime** | Tile baru: `Never paused · Roblox watched 12:34`, atau REVIEW `Paused 1x during the scan`. | Admin tahu scan benar-benar mencakup match (pakai **Live monitoring** sepanjang match; scan singkat sebelum match tidak melihat executor yang dibuka sesudahnya). |
+
 ## Yang tidak berubah
 
 - **Logika deteksi tidak diubah oleh GUI** (pemeriksaan tambahan di atas ditambahkan di Core, terpisah dari UI). Proyek GUI me-*link* file sumber CLI (`Program.cs`, `Windows/`, `Native/`,
@@ -93,8 +105,18 @@ Ditambahkan di Core, jadi berlaku juga untuk CLI. Detail aturan ada di [`RULES.m
 ```bash
 cd windows-checker
 dotnet test tests/RobloxChecker.Gui.Tests       # termasuk scan simulasi end-to-end + render screenshot headless
-./build-gui-release.sh                          # dist/VDIDChecker-<versi>-win-x64/VDIDChecker.exe (±47 MB)
+./build-gui-release.sh                          # dist/VDIDChecker-<versi>-win-x64/VDIDChecker.exe (±47 MB), tanpa obfuscation
+OBFUSCATE=1 ./build-gui-release.sh              # sama, dengan obfuscation Core (untuk rilis final)
 ```
+
+**Obfuscation.** Untuk sementara **mati secara default** selama masa tes di Windows (stack trace tetap terbaca);
+nyalakan dengan `OBFUSCATE=1`. Kalau aktif, `build-gui-release.sh` menyamarkan nama member **internal/private** di `RobloxChecker.Core`
+(logika deteksi) dengan [Obfuscar](https://github.com/obfuscar/obfuscar) (tool manifest `.config/dotnet-tools.json`,
+config `build/obfuscar.release.xml`), tepat sebelum Core dibungkus ke single-file exe (target `ObfuscateCore` di
+`RobloxChecker.Gui.csproj`). API publik, dan namespace `Config` (model JSON) **tidak** diubah — kalau tidak, GUI, CLI,
+dan loader config akan rusak. GUI dan CLI tidak diobfuscate karena Avalonia mengikat ratusan properti lewat nama dan
+`CliBridge` memakai refleksi by-name ke `Program`. Test dijalankan terhadap build bersih **sebelum** obfuscation.
+Obfuscation hanya mempersulit pembacaan, bukan mencegah dekompilasi; integritas dijaga lewat SHA-256 exe (lihat RULES.md).
 
 Di macOS/Linux GUI berjalan dengan data simulasi (berlabel **SIMULATION**), sama seperti CLI `--simulate`. Screenshot
 hasil test ada di `tests/RobloxChecker.Gui.Tests/bin/<config>/net10.0/screens/`.
@@ -102,10 +124,14 @@ hasil test ada di `tests/RobloxChecker.Gui.Tests/bin/<config>/net10.0/screens/`.
 ## Belum diuji di Windows
 
 Build dan test dijalankan di macOS (simulasi). Yang wajib dicek di Windows asli sebelum dipakai turnamen:
+- **scan sungguhan dari exe yang diobfuscate** (tes di macOS hanya memvalidasi Core yang disamarkan lewat unit test, bukan runtime single-file di Windows),
 - prompt UAC dan badge Administrator,
 - scan sungguhan (mode Enhanced, dengan dan tanpa Sysmon),
 - mode CLI lewat `AttachConsole`,
 - skala DPI 125%/150%,
 - ekstraksi library native single-file di folder Temp,
 - tombol caption Windows (minimize/maximize/close) di atas title bar kustom,
-- ID akun Roblox dari log lokal.
+- ID akun Roblox dari log lokal,
+- alamat awal thread Roblox: apakah Hyperion mengizinkan `OpenThread`/`VirtualQueryEx`, dan berapa banyak thread Roblox normal yang mulai di memori private (false positive),
+- proxy, root certificate, dan adapter VPN terbaca tanpa error; WinDivert terdeteksi saat clumsy berjalan,
+- heartbeat berubah merah saat thread checker di-suspend (Process Hacker / Resource Monitor).

@@ -37,6 +37,7 @@ internal static class SimulatedPlatform
             ProcessSource = new FakeProcessSource(),
             ProcessInspector = new FakeInspector(exe, Path.Combine(executorDir, "sim_executor.exe"), started, pidReuseAfter),
             ConnectionSource = new FakeConnectionSource(),
+            NetworkConfigSource = new FakeNetworkConfig(),
             InstallDirectories = [versionDir],
             VersionRoots = [Path.Combine(dummyRoot, "Versions")],
             InstallDiscoveryNote = "SIMULASI: folder dummy di direktori sementara",
@@ -84,6 +85,30 @@ internal static class SimulatedPlatform
 
         public ProbeResult<MemoryMapSummary> GetMemoryMap(int pid, int maxRegions, TimeSpan budget, CancellationToken ct) =>
             ProbeResult<MemoryMapSummary>.Ok(new MemoryMapSummary(5400, 3100, 900, 4, 37, 2, 1, 4_194_304, false, TimeSpan.FromMilliseconds(42)));
+
+        /// <summary>Thread sintetis: sebagian besar mulai di modul (image), dua thread mulai dari satu blok memori private (pola manual map).</summary>
+        public ProbeResult<IReadOnlyList<ThreadStartInfo>> GetThreadStarts(int pid, int maxThreads)
+        {
+            if (pid != RobloxPid) return ProbeResult<IReadOnlyList<ThreadStartInfo>>.Fail(ProbeStatus.NotFound, "SIMULASI");
+            var list = Enumerable.Range(0, 40).Select(i => new ThreadStartInfo(9000 + i, 0x7FF6_1000_0000UL + (ulong)i * 0x40, "image", 0x7FF6_1000_0000UL, 0x20)).ToList();
+            list.Add(new ThreadStartInfo(9100, 0x1F2_3456_1000UL, "private", 0x1F2_3456_0000UL, 0x40));
+            list.Add(new ThreadStartInfo(9101, 0x1F2_3456_2200UL, "private", 0x1F2_3456_0000UL, 0x40));
+            return ProbeResult<IReadOnlyList<ThreadStartInfo>>.Ok(list);
+        }
+    }
+
+    /// <summary>Jaringan sintetis yang bersih: tanpa proxy, root certificate umum, satu adapter Ethernet.</summary>
+    private sealed class FakeNetworkConfig : INetworkConfigSource
+    {
+        public ProbeResult<IReadOnlyList<ProxySetting>> Proxies() =>
+            ProbeResult<IReadOnlyList<ProxySetting>>.Ok([new ProxySetting("WinINet (pengguna)", false, null, null, null)]);
+
+        public ProbeResult<IReadOnlyList<RootCertInfo>> RootCertificates() =>
+            ProbeResult<IReadOnlyList<RootCertInfo>>.Ok([new RootCertInfo(@"LocalMachine\Root", "CN=SIMULASI Root CA", "CN=SIMULASI Root CA",
+                "00SIMULASI", DateTimeOffset.Now.AddYears(-5), DateTimeOffset.Now.AddYears(5))]);
+
+        public ProbeResult<IReadOnlyList<NetworkAdapterInfo>> Adapters() =>
+            ProbeResult<IReadOnlyList<NetworkAdapterInfo>>.Ok([new NetworkAdapterInfo("Ethernet", "SIMULASI Ethernet", "Ethernet", true)]);
     }
 
     private sealed class FakeHistorySource : IEventSource

@@ -443,25 +443,30 @@ public sealed class EnvironmentScanner
 
     // ---------------- Named pipe ----------------
 
-    /// <summary>Panggilan pertama = baseline. Berikutnya: pipe baru dicocokkan ke indikator pipe_name; sisanya hanya dicatat namanya di ringkasan.</summary>
-    public void ScanPipes(DateTimeOffset now)
+    /// <summary>
+    /// Panggilan pertama = baseline. Berikutnya: pipe baru dicocokkan ke indikator pipe_name; sisanya hanya dicatat namanya di ringkasan.
+    /// Return: nama pipe yang baru muncul sejak panggilan sebelumnya (untuk dikaitkan dengan proses baru, lihat PipeAttributor).
+    /// </summary>
+    public IReadOnlyList<string> ScanPipes(DateTimeOffset now)
     {
-        if (_pipes is null) return;
+        if (_pipes is null) return [];
         var r = _pipes.Snapshot();
         if (r.Status != ProbeStatus.Ok || r.Value is null)
         {
             Unavailable(now, "named_pipes", r.Detail, r.Api, r.ErrorCode);
-            return;
+            return [];
         }
         if (_pipeBaseline is null)
         {
             _pipeBaseline = new HashSet<string>(r.Value, StringComparer.OrdinalIgnoreCase);
-            return;
+            return [];
         }
         var roblox = _robloxRunning();
+        var fresh = new List<string>();
         foreach (var name in r.Value)
         {
             if (!_pipeBaseline.Add(name)) continue;
+            fresh.Add(name);
             if (_indicators.MatchPipe(name) is not null)
             {
                 PipeIndicatorMatches++;
@@ -475,6 +480,7 @@ public sealed class EnvironmentScanner
                     if (_newPipes.Count < MaxPipeNames) _newPipes.Add(name);
             }
         }
+        return fresh;
     }
 
     // ---------------- util ----------------

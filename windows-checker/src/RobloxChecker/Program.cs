@@ -207,6 +207,7 @@ internal static class Program
             DriverSource = new WinDriverSource(),
             ExecutionHistorySource = new WinExecutionHistorySource(),
             PipeSource = new WinPipeSource(),
+            NetworkConfigSource = new WinNetworkConfigSource(),
             UserFolderRoots = UserFolderRoots(),
             RobloxLogDirectories = [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Roblox", "logs")],
             HostsFile = Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts"),

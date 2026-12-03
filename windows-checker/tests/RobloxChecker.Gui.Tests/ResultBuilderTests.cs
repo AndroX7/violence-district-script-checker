@@ -55,8 +55,11 @@ public class ResultBuilderTests
         Assert.Equal("Sim_actor", exe.Name);
         Assert.True(exe.IsRunning);
         Assert.Contains(exe.Signals, s => s.Letter == 'D');
-        Assert.Equal(8, result.Checks.Count);
+        Assert.Equal(10, result.Checks.Count);
         Assert.Equal(CheckState.Flag, result.Checks.Single(c => c.Key == "memory").State);
+        // Laporan contoh lama belum punya network_checks/SESSION_COVERAGE: Network "tidak tersedia", uptime tetap lulus.
+        Assert.Equal(CheckState.NotAvailable, result.Checks.Single(c => c.Key == "network").State);
+        Assert.Equal(CheckState.Pass, result.Checks.Single(c => c.Key == "uptime").State);
     }
 
     [Fact]
